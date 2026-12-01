@@ -93,6 +93,7 @@ let currentUser = null;
 let authMode = 'register';
 let lastPixelSync = '';
 let lastChatId = 0;
+let latestPixelRequest = 0;
 let cooldownSeconds = MAX_ENERGY;
 let cooldownUpdatedAt = performance.now();
 let readySoundPlayed = true;
@@ -134,6 +135,13 @@ function setPlacedPixel(cellX, cellY, color) {
   const key = `${cellX}:${cellY}`;
   if (!placedPixels.has(key)) indexPlacedPixel(key);
   placedPixels.set(key, color);
+}
+
+function removePlacedPixel(cellX, cellY) {
+  const key = `${cellX}:${cellY}`;
+  placedPixels.delete(key);
+  const bucket = placedBuckets.get(bucketKey(cellX, cellY));
+  bucket?.delete(key);
 }
 
 function clearPlacedPixels() {
@@ -583,17 +591,31 @@ async function placePixel(point) {
   }
   const cellX = Math.floor(world.x / CELL_SIZE);
   const cellY = Math.floor(world.y / CELL_SIZE);
+  const key = `${cellX}:${cellY}`;
+  const previousColor = placedPixels.get(key);
+  const requestId = ++latestPixelRequest;
+
+  // Render and play immediately. The network write continues in the background,
+  // so a slow wake-up or database response does not make the map feel frozen.
+  setPlacedPixel(cellX, cellY, pixelColor);
+  localStorage.setItem(PIXEL_STORAGE_KEY, JSON.stringify(Object.fromEntries(placedPixels)));
+  playPixelSound();
+  announcement.textContent = `Piksel yerleştiriliyor. Koordinat ${cellX}, ${cellY}.`;
+  render();
+
   try {
     const response = await placeRemotePixel(cellX, cellY, pixelColor);
-    setPlacedPixel(cellX, cellY, pixelColor);
-    localStorage.setItem(PIXEL_STORAGE_KEY, JSON.stringify(Object.fromEntries(placedPixels)));
     lastPixelSync = response.pixel.updatedAt;
-    setCooldown(response.energy);
-    playPixelSound();
+    if (requestId === latestPixelRequest) setCooldown(response.energy);
     announcement.textContent = `Piksel yerleştirildi. Koordinat ${cellX}, ${cellY}.`;
-    render();
   } catch (error) {
-    if (typeof error.energy === 'number') setCooldown(error.energy);
+    if (requestId === latestPixelRequest && typeof error.energy === 'number') setCooldown(error.energy);
+    if (placedPixels.get(key) === pixelColor) {
+      if (previousColor) setPlacedPixel(cellX, cellY, previousColor);
+      else removePlacedPixel(cellX, cellY);
+      localStorage.setItem(PIXEL_STORAGE_KEY, JSON.stringify(Object.fromEntries(placedPixels)));
+      render();
+    }
     if (error.code === 'auth_required') await handleLoggedOut();
     announcement.textContent = error.message || 'Piksel yerleştirilemedi.';
   }
