@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { MAP_HEIGHT, MAP_WIDTH, MapCamera } from '../src/camera.js';
+import { FIT_SCALE_FACTOR, MAP_HEIGHT, MAP_WIDTH, MapCamera } from '../src/camera.js';
 
 const EPSILON = 1e-9;
 
@@ -18,16 +18,16 @@ function closePoint(actual, expected, message = '') {
 
 test('fits the full 6400x5473 map while preserving aspect ratio on desktop and mobile', () => {
   const desktop = new MapCamera(1200, 800);
-  close(desktop.fitScale, 800 / MAP_HEIGHT);
-  close(desktop.scale, 800 / MAP_HEIGHT);
+  close(desktop.fitScale, (800 / MAP_HEIGHT) * FIT_SCALE_FACTOR);
+  close(desktop.scale, (800 / MAP_HEIGHT) * FIT_SCALE_FACTOR);
   close(desktop.x, (1200 - MAP_WIDTH * desktop.scale) / 2);
-  close(desktop.y, 0);
+  close(desktop.y, (800 - MAP_HEIGHT * desktop.scale) / 2);
   close(MAP_WIDTH * desktop.scale / (MAP_HEIGHT * desktop.scale), MAP_WIDTH / MAP_HEIGHT);
 
   const mobile = new MapCamera(390, 844);
-  close(mobile.fitScale, 390 / MAP_WIDTH);
-  close(mobile.scale, 390 / MAP_WIDTH);
-  close(mobile.x, 0);
+  close(mobile.fitScale, (390 / MAP_WIDTH) * FIT_SCALE_FACTOR);
+  close(mobile.scale, (390 / MAP_WIDTH) * FIT_SCALE_FACTOR);
+  close(mobile.x, (390 - MAP_WIDTH * mobile.scale) / 2);
   close(mobile.y, (844 - MAP_HEIGHT * mobile.scale) / 2);
   close(MAP_WIDTH * mobile.scale / (MAP_HEIGHT * mobile.scale), MAP_WIDTH / MAP_HEIGHT);
 });
@@ -114,8 +114,8 @@ test('resize refits a camera that was fitted before the resize', () => {
 
   close(camera.width, 390);
   close(camera.height, 844);
-  close(camera.scale, 390 / MAP_WIDTH);
-  close(camera.x, 0);
+  close(camera.scale, (390 / MAP_WIDTH) * FIT_SCALE_FACTOR);
+  close(camera.x, (390 - MAP_WIDTH * camera.scale) / 2);
   close(camera.y, (844 - MAP_HEIGHT * camera.scale) / 2);
 });
 
