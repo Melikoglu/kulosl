@@ -2,6 +2,8 @@ const DEFAULT_API_ORIGIN = 'https://mapcanvas-zphiu3lr.manus.space';
 const apiOrigin = (import.meta.env.VITE_API_URL || (window.location.hostname.endsWith('github.io') ? DEFAULT_API_ORIGIN : '')).replace(/\/$/, '');
 const API_BASE = `${apiOrigin}/api`;
 const SESSION_KEY = 'mapcanvas:session-token';
+const REQUEST_TIMEOUT_MS = 15_000;
+const RETRY_DELAYS_MS = [700, 1_500, 3_000];
 
 let sessionToken = localStorage.getItem(SESSION_KEY) || '';
 
@@ -9,16 +11,57 @@ export function apiUrl(path) {
   return `${API_BASE}${path}`;
 }
 
+function wait(ms) {
+  return new Promise((resolve) => setTimeout(resolve, ms));
+}
+
+function isRetryableStatus(status) {
+  return status === 502 || status === 503 || status === 504;
+}
+
+function networkError(error) {
+  const wrapped = new Error('Canlı servise ulaşılamadı. Servis uyanıyor olabilir; lütfen birkaç saniye sonra tekrar dene.');
+  wrapped.code = 'network_unavailable';
+  wrapped.cause = error;
+  return wrapped;
+}
+
+async function fetchWithRetry(url, options, method) {
+  const retryableRequest = method === 'GET' || method === 'HEAD';
+  let attempt = 0;
+  while (true) {
+    const controller = new AbortController();
+    const timeout = setTimeout(() => controller.abort(), REQUEST_TIMEOUT_MS);
+    try {
+      const response = await fetch(url, { ...options, signal: controller.signal });
+      clearTimeout(timeout);
+      if (retryableRequest && isRetryableStatus(response.status) && attempt < RETRY_DELAYS_MS.length) {
+        const retryAfter = Number(response.headers.get('Retry-After'));
+        await wait(Number.isFinite(retryAfter) && retryAfter > 0 ? retryAfter * 1000 : RETRY_DELAYS_MS[attempt]);
+        attempt += 1;
+        continue;
+      }
+      return response;
+    } catch (error) {
+      clearTimeout(timeout);
+      if (!retryableRequest || attempt >= RETRY_DELAYS_MS.length) throw networkError(error);
+      await wait(RETRY_DELAYS_MS[attempt]);
+      attempt += 1;
+    }
+  }
+}
+
 async function request(path, options = {}) {
   const headers = new Headers(options.headers || {});
   if (options.body && !headers.has('Content-Type')) headers.set('Content-Type', 'application/json');
   if (sessionToken) headers.set('Authorization', `Bearer ${sessionToken}`);
-  const response = await fetch(apiUrl(path), { ...options, headers, credentials: 'omit' });
+  const method = String(options.method || 'GET').toUpperCase();
+  const response = await fetchWithRetry(apiUrl(path), { ...options, headers, credentials: 'omit' }, method);
   const payload = await response.json().catch(() => ({}));
   if (!response.ok) {
-    const error = new Error(payload.error || 'İstek başarısız.');
+    const error = new Error(payload.error || (response.status >= 500 ? 'Canlı servis geçici olarak kullanılamıyor.' : 'İstek başarısız.'));
     error.status = response.status;
-    error.code = payload.code;
+    error.code = payload.code || (response.status >= 500 ? 'server_unavailable' : 'request_failed');
     Object.assign(error, payload);
     throw error;
   }

@@ -30,6 +30,8 @@ jobs:
       - name: Run tests
         run: npm test
       - name: Build site
+        env:
+          VITE_API_URL: https://mapcanvas-zphiu3lr.manus.space
         run: npm run build
       - name: Configure Pages
         uses: actions/configure-pages@v5

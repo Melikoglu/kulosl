@@ -81,6 +81,7 @@ const MAX_ENERGY = 60;
 let gesture = null;
 let animation = 0;
 let drawFrame = 0;
+let liveRetryTimer = 0;
 let openPanel = null;
 let pixelColor = '#ffffff';
 let pixelRatio = 1;
@@ -351,6 +352,14 @@ function setOnlineCount(value) {
   onlineCount.textContent = Number.isFinite(Number(value)) ? String(value) : '0';
 }
 
+function scheduleLiveRetry() {
+  if (liveRetryTimer) return;
+  liveRetryTimer = window.setTimeout(() => {
+    liveRetryTimer = 0;
+    void initializeLiveState();
+  }, 5_000);
+}
+
 function showMessage(element, message, error = false) {
   element.textContent = message;
   element.classList.toggle('is-error', error);
@@ -416,7 +425,10 @@ async function syncChat() {
     setConnection(true);
   } catch (error) {
     if (error.code === 'auth_required') await handleLoggedOut();
-    else setConnection(false);
+    else {
+      setConnection(false);
+      scheduleLiveRetry();
+    }
   }
 }
 
@@ -429,6 +441,7 @@ async function refreshPresence() {
     setConnection(true);
   } catch {
     setConnection(false);
+    scheduleLiveRetry();
   }
 }
 
@@ -444,14 +457,24 @@ async function handleLoggedIn(user, energy = MAX_ENERGY) {
   setCooldown(energy);
   renderProfile();
   renderChatAccess();
+  let pixelsReady = false;
   try {
     await loadRemotePixels(true);
+    pixelsReady = true;
+  } catch {
+    setConnection(false);
+    showMessage(profileStatus, 'Hesap açıldı. Canlı harita bağlantısı yeniden deneniyor…');
+    scheduleLiveRetry();
+  }
+  if (pixelsReady) {
     await refreshPresence();
     await syncChat();
-    showMessage(profileStatus, 'Hesabın canlı haritaya bağlı.');
-  } catch (error) {
-    setConnection(false);
-    showMessage(profileStatus, error.message || 'Canlı servis şu an kullanılamıyor.', true);
+    if (connectionStatus.classList.contains('is-online')) {
+      showMessage(profileStatus, 'Hesabın canlı haritaya bağlı.');
+    } else {
+      showMessage(profileStatus, 'Hesap açıldı. Canlı servis bağlantısı yeniden deneniyor…');
+      scheduleLiveRetry();
+    }
   }
 }
 
@@ -688,13 +711,19 @@ async function initializeLiveState() {
     }
   } catch {
     setConnection(false, 'canlı servis yok');
-    showMessage(profileStatus, 'Canlı servis bağlanamadı. Daha sonra tekrar dene.', true);
+    showMessage(profileStatus, 'Canlı servis hazırlanıyor. Birkaç saniye içinde tekrar bağlanılacak.');
+    scheduleLiveRetry();
   }
 }
 
 setInterval(() => { void refreshPresence(); }, 10_000);
 setInterval(() => { void syncChat(); }, 2_500);
-setInterval(() => { void loadRemotePixels(false).catch(() => setConnection(false)); }, 8_000);
+setInterval(() => {
+  void loadRemotePixels(false).catch(() => {
+    setConnection(false);
+    scheduleLiveRetry();
+  });
+}, 8_000);
 source.addEventListener('load', render);
 resizeCanvas();
 render();

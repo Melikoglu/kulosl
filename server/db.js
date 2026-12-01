@@ -3,29 +3,101 @@ import mysql from 'mysql2/promise';
 let pool;
 let migrationPromise;
 
-function getPool() {
+const TRANSIENT_DB_ERRORS = new Set([
+  'ECONNRESET',
+  'ECONNREFUSED',
+  'ETIMEDOUT',
+  'EPIPE',
+  'PROTOCOL_CONNECTION_LOST',
+  'PROTOCOL_ENQUEUE_AFTER_FATAL_ERROR',
+  'PROTOCOL_ENQUEUE_AFTER_QUIT',
+]);
+
+function createPool() {
   if (!process.env.DATABASE_URL) throw new Error('DATABASE_URL is not configured');
-  if (!pool) {
-    pool = mysql.createPool({
-      uri: process.env.DATABASE_URL,
-      connectionLimit: 8,
-      maxIdle: 4,
-      idleTimeout: 240000,
-      enableKeepAlive: true,
-      ssl: process.env.NODE_ENV === 'production' ? { rejectUnauthorized: true } : undefined,
-    });
-  }
+  return mysql.createPool({
+    uri: process.env.DATABASE_URL,
+    connectionLimit: 8,
+    maxIdle: 4,
+    // Managed MySQL closes idle connections after roughly 340 seconds.
+    // Close them earlier so the pool does not hand out stale sockets after sleep.
+    idleTimeout: 180_000,
+    waitForConnections: true,
+    queueLimit: 0,
+    connectTimeout: 10_000,
+    enableKeepAlive: true,
+    keepAliveInitialDelay: 0,
+    ssl: process.env.NODE_ENV === 'production' ? { rejectUnauthorized: true } : undefined,
+  });
+}
+
+function getPool() {
+  if (!pool) pool = createPool();
   return pool;
 }
 
+function isTransientError(error) {
+  return TRANSIENT_DB_ERRORS.has(error?.code) || /connection is closed|closed connection|socket hang up/i.test(String(error?.message || ''));
+}
+
+function isReadStatement(statement) {
+  return /^\s*(SELECT|SHOW|DESCRIBE|DESC|EXPLAIN|WITH)\b/i.test(String(statement || ''));
+}
+
+async function resetPool(brokenPool) {
+  if (pool !== brokenPool) return;
+  pool = undefined;
+  try {
+    await brokenPool.end();
+  } catch {
+    // The pool is already discarded; the next request creates a fresh one.
+  }
+}
+
+async function runPoolMethod(method, args) {
+  const statement = args[0];
+  const retryRead = isReadStatement(statement);
+  let attempt = 0;
+  while (true) {
+    const activePool = getPool();
+    try {
+      return await activePool[method](...args);
+    } catch (error) {
+      if (!retryRead || attempt >= 1 || !isTransientError(error)) throw error;
+      attempt += 1;
+      await resetPool(activePool);
+    }
+  }
+}
+
 export function database() {
-  return getPool();
+  return {
+    execute: (...args) => runPoolMethod('execute', args),
+    query: (...args) => runPoolMethod('query', args),
+    getConnection: async () => {
+      let attempt = 0;
+      while (true) {
+        const activePool = getPool();
+        let connection;
+        try {
+          connection = await activePool.getConnection();
+          await connection.ping();
+          return connection;
+        } catch (error) {
+          connection?.destroy();
+          if (attempt >= 1 || !isTransientError(error)) throw error;
+          attempt += 1;
+          await resetPool(activePool);
+        }
+      }
+    },
+  };
 }
 
 export async function migrate() {
   if (!migrationPromise) {
     migrationPromise = (async () => {
-      const connection = await getPool().getConnection();
+      const connection = await database().getConnection();
       try {
         await connection.query(`
           CREATE TABLE IF NOT EXISTS users (

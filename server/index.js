@@ -31,6 +31,33 @@ const allowedOrigins = new Set([
 ]);
 const loginAttempts = new Map();
 let databaseReady = false;
+let databaseReadyPromise;
+
+function wait(ms) {
+  return new Promise((resolve) => setTimeout(resolve, ms));
+}
+
+async function ensureDatabaseReady() {
+  if (databaseReady) return true;
+  if (databaseReadyPromise) return databaseReadyPromise;
+  databaseReadyPromise = (async () => {
+    for (let attempt = 0; attempt < 4; attempt += 1) {
+      try {
+        await migrate();
+        databaseReady = true;
+        return true;
+      } catch (error) {
+        databaseReady = false;
+        console.error(`Database migration attempt ${attempt + 1} failed:`, error.message);
+        if (attempt < 3) await wait(400 * (2 ** attempt));
+      }
+    }
+    return false;
+  })().finally(() => {
+    databaseReadyPromise = undefined;
+  });
+  return databaseReadyPromise;
+}
 
 function isAllowedOrigin(origin) {
   if (!origin) return false;
@@ -100,13 +127,19 @@ async function requireUser(request, response) {
 }
 
 async function handleApi(request, response, url) {
-  if (!databaseReady && url.pathname !== '/api/health') {
-    sendError(response, 503, 'Canlı servis hazırlanıyor.', 'database_unavailable');
+  if (request.method === 'GET' && url.pathname === '/api/health') {
+    const ready = await ensureDatabaseReady();
+    sendJson(response, 200, {
+      ok: ready,
+      service: 'mapcanvas-api',
+      database: ready,
+      ready,
+    }, ready ? {} : { 'Retry-After': '2' });
     return;
   }
 
-  if (request.method === 'GET' && url.pathname === '/api/health') {
-    sendJson(response, 200, { ok: true, service: 'mapcanvas-api', database: databaseReady });
+  if (!databaseReady && !(await ensureDatabaseReady())) {
+    sendJson(response, 503, { error: 'Canlı servis hazırlanıyor. Lütfen birkaç saniye sonra tekrar dene.', code: 'database_unavailable' }, { 'Retry-After': '2' });
     return;
   }
 
@@ -311,5 +344,5 @@ const server = createServer(async (request, response) => {
   }
 });
 
-migrate().then(() => { databaseReady = true; }).catch((error) => console.error('Database migration failed:', error.message));
+void ensureDatabaseReady();
 server.listen(PORT, '0.0.0.0', () => console.log(`MapCanvas server listening on 0.0.0.0:${PORT}`));
