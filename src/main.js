@@ -1,8 +1,10 @@
 import './styles.css';
-import { MapCamera } from './camera.js';
+import { MAP_HEIGHT, MAP_WIDTH, MapCamera } from './camera.js';
 
 const viewport = document.querySelector('#mapViewport');
-const image = document.querySelector('#mapImage');
+const canvas = document.querySelector('#mapCanvas');
+const context = canvas.getContext('2d', { alpha: false });
+const source = document.querySelector('#mapSource');
 const zoomIn = document.querySelector('#zoomIn');
 const zoomOut = document.querySelector('#zoomOut');
 const fitMap = document.querySelector('#fitMap');
@@ -17,15 +19,82 @@ const announcement = document.querySelector('#colorAnnouncement');
 
 const camera = new MapCamera(viewport.clientWidth, viewport.clientHeight);
 const pointers = new Map();
+const placedPixels = new Map();
+const CELL_SIZE = 8;
+const PIXEL_STORAGE_KEY = 'mapcanvas:placed-pixels';
+const MAX_DPR = 2;
 let gesture = null;
 let animation = 0;
+let drawFrame = 0;
 let openPanel = null;
+let pixelColor = '#ffffff';
+let pixelRatio = 1;
+let lastDown = null;
+let moved = false;
 
-function render() {
-  image.style.transform = `translate3d(${camera.x}px, ${camera.y}px, 0) scale(${camera.scale})`;
-  image.classList.add('is-ready');
+try {
+  const storedPixels = JSON.parse(localStorage.getItem(PIXEL_STORAGE_KEY) || '{}');
+  Object.entries(storedPixels).forEach(([key, color]) => {
+    if (typeof color === 'string' && /^#[0-9a-f]{6}$/i.test(color)) placedPixels.set(key, color);
+  });
+} catch {
+  // Private browsing or blocked storage should not prevent the map from loading.
+}
+
+function draw() {
+  drawFrame = 0;
+  context.setTransform(pixelRatio, 0, 0, pixelRatio, 0, 0);
+  context.fillStyle = '#cde4fa';
+  context.fillRect(0, 0, camera.width, camera.height);
+
+  const sourceX = Math.max(0, Math.floor(-camera.x / camera.scale) - 2);
+  const sourceY = Math.max(0, Math.floor(-camera.y / camera.scale) - 2);
+  const sourceRight = Math.min(MAP_WIDTH, Math.ceil((camera.width - camera.x) / camera.scale) + 2);
+  const sourceBottom = Math.min(MAP_HEIGHT, Math.ceil((camera.height - camera.y) / camera.scale) + 2);
+  const sourceWidth = Math.max(1, sourceRight - sourceX);
+  const sourceHeight = Math.max(1, sourceBottom - sourceY);
+
+  if (source.complete && source.naturalWidth) {
+    context.imageSmoothingEnabled = camera.scale < 2;
+    context.drawImage(
+      source,
+      sourceX, sourceY, sourceWidth, sourceHeight,
+      camera.x + sourceX * camera.scale,
+      camera.y + sourceY * camera.scale,
+      sourceWidth * camera.scale,
+      sourceHeight * camera.scale,
+    );
+  }
+
+  for (const [key, color] of placedPixels) {
+    const [cellX, cellY] = key.split(':').map(Number);
+    const x = camera.x + cellX * CELL_SIZE * camera.scale;
+    const y = camera.y + cellY * CELL_SIZE * camera.scale;
+    const size = CELL_SIZE * camera.scale;
+    if (x + size < 0 || y + size < 0 || x > camera.width || y > camera.height) continue;
+    context.fillStyle = color;
+    context.fillRect(Math.floor(x), Math.floor(y), Math.max(1, Math.ceil(size)), Math.max(1, Math.ceil(size)));
+    if (size >= 7) {
+      context.strokeStyle = 'rgba(0, 0, 0, .18)';
+      context.lineWidth = 1;
+      context.strokeRect(Math.floor(x) + .5, Math.floor(y) + .5, Math.max(1, Math.ceil(size) - 1), Math.max(1, Math.ceil(size) - 1));
+    }
+  }
+
   zoomIn.disabled = camera.scale >= camera.maxScale * 0.9999;
   zoomOut.disabled = camera.scale <= camera.minScale * 1.0001;
+}
+
+function render() {
+  if (!drawFrame) drawFrame = requestAnimationFrame(draw);
+}
+
+function resizeCanvas() {
+  pixelRatio = Math.min(window.devicePixelRatio || 1, MAX_DPR);
+  canvas.width = Math.max(1, Math.round(viewport.clientWidth * pixelRatio));
+  canvas.height = Math.max(1, Math.round(viewport.clientHeight * pixelRatio));
+  canvas.style.width = `${viewport.clientWidth}px`;
+  canvas.style.height = `${viewport.clientHeight}px`;
 }
 
 function stopAnimation() {
@@ -50,12 +119,7 @@ function pinchMetrics() {
 function startGesture() {
   if (pointers.size >= 2) {
     const metrics = pinchMetrics();
-    gesture = {
-      type: 'pinch',
-      distance: metrics.distance,
-      scale: camera.scale,
-      anchor: camera.toWorld(metrics.x, metrics.y),
-    };
+    gesture = { type: 'pinch', distance: metrics.distance, scale: camera.scale, anchor: camera.toWorld(metrics.x, metrics.y) };
   } else if (pointers.size === 1) {
     const point = [...pointers.values()][0];
     gesture = { type: 'pan', point, x: camera.x, y: camera.y };
@@ -71,8 +135,7 @@ function zoomAnimated(factor, x = camera.width / 2, y = camera.height / 2) {
   const target = Math.min(camera.maxScale, Math.max(camera.minScale, startScale * factor));
   const anchor = camera.toWorld(x, y);
   const started = performance.now();
-  const reducedMotion = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
-  const duration = reducedMotion ? 0 : 140;
+  const duration = window.matchMedia('(prefers-reduced-motion: reduce)').matches ? 0 : 140;
 
   function frame(now) {
     const progress = duration === 0 ? 1 : Math.min(1, (now - started) / duration);
@@ -93,8 +156,7 @@ viewport.addEventListener('wheel', (event) => {
   stopAnimation();
   const point = eventPoint(event);
   const pixels = event.deltaY * (event.deltaMode === 1 ? 16 : event.deltaMode === 2 ? camera.height : 1);
-  const factor = Math.exp(-Math.max(-240, Math.min(240, pixels)) * 0.003);
-  camera.zoomTo(camera.scale * factor, point.x, point.y);
+  camera.zoomTo(camera.scale * Math.exp(-Math.max(-240, Math.min(240, pixels)) * 0.003), point.x, point.y);
   camera.constrain();
   render();
 }, { passive: false });
@@ -102,40 +164,63 @@ viewport.addEventListener('wheel', (event) => {
 viewport.addEventListener('pointerdown', (event) => {
   if (event.pointerType === 'mouse' && event.button !== 0) return;
   stopAnimation();
-  pointers.set(event.pointerId, eventPoint(event));
+  const point = eventPoint(event);
+  pointers.set(event.pointerId, point);
+  lastDown = { point, pointerId: event.pointerId };
+  moved = false;
   viewport.setPointerCapture(event.pointerId);
   startGesture();
 });
 
 viewport.addEventListener('pointermove', (event) => {
   if (!pointers.has(event.pointerId)) return;
-  pointers.set(event.pointerId, eventPoint(event));
+  const point = eventPoint(event);
+  pointers.set(event.pointerId, point);
+  if (lastDown && Math.hypot(point.x - lastDown.point.x, point.y - lastDown.point.y) > 5) moved = true;
   if (gesture?.type === 'pinch' && pointers.size >= 2) {
     const metrics = pinchMetrics();
-    camera.scale = Math.min(camera.maxScale, Math.max(camera.minScale,
-      gesture.scale * metrics.distance / gesture.distance));
+    camera.scale = Math.min(camera.maxScale, Math.max(camera.minScale, gesture.scale * metrics.distance / gesture.distance));
     camera.x = metrics.x - gesture.anchor.x * camera.scale;
     camera.y = metrics.y - gesture.anchor.y * camera.scale;
   } else if (gesture?.type === 'pan') {
-    const point = pointers.get(event.pointerId);
     camera.x = gesture.x + point.x - gesture.point.x;
     camera.y = gesture.y + point.y - gesture.point.y;
   }
   render();
 });
 
-function releasePointer(event) {
+function placePixel(point) {
+  const world = camera.toWorld(point.x, point.y);
+  if (world.x < 0 || world.y < 0 || world.x >= MAP_WIDTH || world.y >= MAP_HEIGHT) return;
+  const cellX = Math.floor(world.x / CELL_SIZE);
+  const cellY = Math.floor(world.y / CELL_SIZE);
+  placedPixels.set(`${cellX}:${cellY}`, pixelColor);
+  try {
+    localStorage.setItem(PIXEL_STORAGE_KEY, JSON.stringify(Object.fromEntries(placedPixels)));
+  } catch {
+    // The current session still keeps the pixel when storage is unavailable.
+  }
+  announcement.textContent = `Piksel yerleştirildi. Koordinat ${cellX}, ${cellY}.`;
+  render();
+}
+
+function releasePointer(event, shouldPlace) {
   if (!pointers.has(event.pointerId)) return;
+  const point = pointers.get(event.pointerId);
+  const isTap = shouldPlace && pointers.size === 1 && lastDown?.pointerId === event.pointerId && !moved;
   pointers.delete(event.pointerId);
   if (viewport.hasPointerCapture(event.pointerId)) viewport.releasePointerCapture(event.pointerId);
-  if (!pointers.size) camera.constrain();
+  if (!pointers.size) {
+    camera.constrain();
+    if (isTap) placePixel(point);
+  }
   startGesture();
   render();
 }
 
-viewport.addEventListener('pointerup', releasePointer);
-viewport.addEventListener('pointercancel', releasePointer);
-viewport.addEventListener('lostpointercapture', releasePointer);
+viewport.addEventListener('pointerup', (event) => releasePointer(event, true));
+viewport.addEventListener('pointercancel', (event) => releasePointer(event, false));
+viewport.addEventListener('lostpointercapture', (event) => releasePointer(event, false));
 viewport.addEventListener('dblclick', (event) => {
   event.preventDefault();
   const point = eventPoint(event);
@@ -162,10 +247,7 @@ function setPanel(panel) {
 
 paletteToggle.addEventListener('click', () => setPanel(openPanel === 'palette' ? null : 'palette'));
 chatToggle.addEventListener('click', () => setPanel(openPanel === 'chat' ? null : 'chat'));
-chatClose.addEventListener('click', () => {
-  setPanel(null);
-  chatToggle.focus();
-});
+chatClose.addEventListener('click', () => { setPanel(null); chatToggle.focus(); });
 
 colorButtons.forEach((button) => {
   button.addEventListener('click', () => {
@@ -175,13 +257,13 @@ colorButtons.forEach((button) => {
       option.setAttribute('aria-pressed', String(selected));
     });
     const name = button.getAttribute('aria-label');
-    selectedColor.style.backgroundColor = button.dataset.color;
+    pixelColor = button.dataset.color;
+    selectedColor.style.backgroundColor = pixelColor;
     paletteToggle.title = `Renk paleti · ${name}`;
-    announcement.textContent = `${name} seçildi.`;
+    announcement.textContent = `${name} seçildi. Haritaya dokunarak piksel yerleştirebilirsin.`;
   });
 });
 
-// Clicking map/zoom controls closes panels without blocking the map gesture.
 document.addEventListener('pointerdown', (event) => {
   if (!(event.target instanceof Element)) return;
   if (!event.target.closest('.map-actions, .palette-panel, .chat-panel')) setPanel(null);
@@ -190,35 +272,33 @@ document.addEventListener('pointerdown', (event) => {
 document.addEventListener('keydown', (event) => {
   if (event.key === 'Escape') {
     const trigger = openPanel === 'palette' ? paletteToggle : openPanel === 'chat' ? chatToggle : null;
-    setPanel(null);
-    trigger?.focus();
-    return;
+    setPanel(null); trigger?.focus(); return;
   }
   if (event.ctrlKey || event.metaKey || event.altKey) return;
-  if (event.target instanceof Element && event.target.closest('input, textarea, select, [contenteditable="true"]')) return;
   const key = event.key.toLowerCase();
-  if (['+', '=', 'e', '-', '_', 'q', '0', 'arrowleft', 'arrowright', 'arrowup', 'arrowdown', 'w', 'a', 's', 'd'].includes(key)) {
-    event.preventDefault();
-    if (['+', '=', 'e'].includes(key)) zoomAnimated(1.6);
-    else if (['-', '_', 'q'].includes(key)) zoomAnimated(1 / 1.6);
-    else {
-      stopAnimation();
-      if (key === '0') camera.fit();
-      else if (['arrowleft', 'a'].includes(key)) camera.pan(80, 0);
-      else if (['arrowright', 'd'].includes(key)) camera.pan(-80, 0);
-      else if (['arrowup', 'w'].includes(key)) camera.pan(0, 80);
-      else camera.pan(0, -80);
-      camera.constrain();
-      render();
-    }
+  if (!['+', '=', 'e', '-', '_', 'q', '0', 'arrowleft', 'arrowright', 'arrowup', 'arrowdown', 'w', 'a', 's', 'd'].includes(key)) return;
+  event.preventDefault();
+  if (['+', '=', 'e'].includes(key)) zoomAnimated(1.6);
+  else if (['-', '_', 'q'].includes(key)) zoomAnimated(1 / 1.6);
+  else {
+    stopAnimation();
+    if (key === '0') camera.fit();
+    else if (['arrowleft', 'a'].includes(key)) camera.pan(80, 0);
+    else if (['arrowright', 'd'].includes(key)) camera.pan(-80, 0);
+    else if (['arrowup', 'w'].includes(key)) camera.pan(0, 80);
+    else camera.pan(0, -80);
+    camera.constrain(); render();
   }
 });
 
 new ResizeObserver(() => {
   stopAnimation();
+  resizeCanvas();
   camera.resize(viewport.clientWidth, viewport.clientHeight);
   startGesture();
   render();
 }).observe(viewport);
 
+source.addEventListener('load', render);
+resizeCanvas();
 render();

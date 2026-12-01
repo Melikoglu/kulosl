@@ -3,15 +3,16 @@
   <head>
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
-    <meta name="theme-color" content="#001db1" />
-    <meta name="description" content="Avrupa haritasını yakınlaştır ve keşfet." />
+    <meta name="theme-color" content="#cde4fa" />
+    <meta name="description" content="Avrupa haritasını yakınlaştır, keşfet ve piksel yerleştir." />
     <title>MapCanvas</title>
   </head>
   <body>
     <main id="app" aria-label="Avrupa haritası">
-      <div class="map-viewport" id="mapViewport" tabindex="0" role="region" aria-label="Etkileşimli harita. Sürükleyerek gezin, iki parmakla veya fare tekerleğiyle yakınlaştırın.">
-        <img id="mapImage" class="map-image" src="/europe-map.png" width="6400" height="5473"
-          alt="Siyah ülke sınırlarıyla beyaz Avrupa haritası ve mavi denizler" draggable="false" />
+      <div class="map-viewport" id="mapViewport" tabindex="0" role="region" aria-label="Etkileşimli harita. Sürükleyerek gezin, iki parmakla veya fare tekerleğiyle yakınlaştırın. Haritaya dokunarak piksel yerleştirin.">
+        <canvas id="mapCanvas" class="map-canvas" aria-label="Piksel haritası"></canvas>
+        <img id="mapSource" class="map-source" src="/europe-map.png" width="6400" height="5473"
+          alt="" draggable="false" />
       </div>
 
       <nav class="zoom-controls" aria-label="Harita yakınlaştırma kontrolleri">
