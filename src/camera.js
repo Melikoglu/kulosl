@@ -70,6 +70,5 @@ export class MapCamera {
     this.scale = Math.min(this.maxScale, Math.max(this.minScale, this.scale));
     this.x = this.width / 2 - center.x * this.scale;
     this.y = this.height / 2 - center.y * this.scale;
-    this.constrain();
   }
 }

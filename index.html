@@ -15,6 +15,15 @@
           alt="" draggable="false" />
       </div>
 
+      <button class="square-button settings-button" id="settingsToggle" type="button" aria-label="Ayarları aç" aria-expanded="false" aria-controls="settingsPanel" title="Ayarlar">
+        <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 8.5a3.5 3.5 0 1 0 0 7 3.5 3.5 0 0 0 0-7Zm8 3.5-1.7-.6a6.8 6.8 0 0 0-.5-1.2l.8-1.6-1.9-1.9-1.6.8a6.8 6.8 0 0 0-1.2-.5L13.3 5h-2.6l-.6 2a6.8 6.8 0 0 0-1.2.5l-1.6-.8-1.9 1.9.8 1.6a6.8 6.8 0 0 0-.5 1.2L4 12v2l1.7.6c.1.4.3.8.5 1.2l-.8 1.6 1.9 1.9 1.6-.8c.4.2.8.4 1.2.5l.6 2h2.6l.6-2c.4-.1.8-.3 1.2-.5l1.6.8 1.9-.8 1.9-1.9-.8-1.6c.2-.4.4-.8.5-1.2L20 14v-2Z" /></svg>
+      </button>
+
+      <div class="map-info" aria-label="Harita bilgileri">
+        <div class="online-counter" aria-label="Çevrimiçi kişi sayısı"><strong id="onlineCount">64</strong><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 12a4 4 0 1 0 0-8 4 4 0 0 0 0 8Zm-7 8a7 7 0 0 1 14 0" /></svg></div>
+        <div class="coordinate-readout" id="coordinateReadout" aria-live="polite">(0, 0)</div>
+      </div>
+
       <nav class="zoom-controls" aria-label="Harita yakınlaştırma kontrolleri">
         <button class="square-button" id="zoomIn" type="button" aria-label="Yakınlaştır" title="Yakınlaştır (+ / E)">
           <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 5v14M5 12h14" /></svg>
@@ -35,19 +44,10 @@
           <svg viewBox="0 0 24 24" aria-hidden="true" class="palette-icon"><path d="M12 3a9 9 0 1 0 0 18h1.2a2.7 2.7 0 0 0 1.9-4.6.9.9 0 0 1 .6-1.5H17a4 4 0 0 0 4-4c0-4.4-4-7.9-9-7.9Z" /><circle cx="7.5" cy="10" r="1" /><circle cx="10" cy="6.8" r="1" /><circle cx="14" cy="6.8" r="1" /><circle cx="17" cy="9.5" r="1" /></svg>
           <span class="selected-color" id="selectedColor" aria-hidden="true"></span>
         </button>
-        <button class="square-button" id="settingsToggle" type="button" aria-label="Ayarları aç" aria-expanded="false" aria-controls="settingsPanel" title="Ayarlar">
-          <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 8.5a3.5 3.5 0 1 0 0 7 3.5 3.5 0 0 0 0-7Zm8 3.5-1.7-.6a6.8 6.8 0 0 0-.5-1.2l.8-1.6-1.9-1.9-1.6.8a6.8 6.8 0 0 0-1.2-.5L13.3 5h-2.6l-.6 2a6.8 6.8 0 0 0-1.2.5l-1.6-.8-1.9 1.9.8 1.6a6.8 6.8 0 0 0-.5 1.2L4 12v2l1.7.6c.1.4.3.8.5 1.2l-.8 1.6 1.9 1.9 1.6-.8c.4.2.8.4 1.2.5l.6 2h2.6l.6-2c.4-.1.8-.3 1.2-.5l1.6.8 1.9-1.9-.8-1.6c.2-.4.4-.8.5-1.2L20 14v-2Z" /></svg>
-        </button>
       </div>
 
-      <section class="palette-panel" id="palettePanel" aria-label="Beş renk seçeneği" hidden>
-        <div class="color-options" role="group" aria-label="Renk seç">
-          <button type="button" class="color-option is-selected" style="--swatch: #ffffff" data-color="#ffffff" aria-label="Beyaz" aria-pressed="true" title="Beyaz"></button>
-          <button type="button" class="color-option" style="--swatch: #000000" data-color="#000000" aria-label="Siyah" aria-pressed="false" title="Siyah"></button>
-          <button type="button" class="color-option" style="--swatch: #ff0000" data-color="#ff0000" aria-label="Kırmızı" aria-pressed="false" title="Kırmızı"></button>
-          <button type="button" class="color-option" style="--swatch: #00c000" data-color="#00c000" aria-label="Yeşil" aria-pressed="false" title="Yeşil"></button>
-          <button type="button" class="color-option" style="--swatch: #001db1" data-color="#001db1" aria-label="Mavi" aria-pressed="false" title="Mavi"></button>
-        </div>
+      <section class="palette-panel" id="palettePanel" aria-label="Renk paleti" hidden>
+        <div class="color-options" id="colorOptions" role="group" aria-label="Renk seç"></div>
       </section>
 
       <section class="chat-panel" id="chatPanel" aria-labelledby="chatTitle" hidden>

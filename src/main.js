@@ -17,7 +17,8 @@ const settingsPanel = document.querySelector('#settingsPanel');
 const chatClose = document.querySelector('#chatClose');
 const settingsClose = document.querySelector('#settingsClose');
 const gridToggle = document.querySelector('#gridToggle');
-const colorButtons = [...document.querySelectorAll('.color-option')];
+const colorOptions = document.querySelector('#colorOptions');
+const coordinateReadout = document.querySelector('#coordinateReadout');
 const selectedColor = document.querySelector('#selectedColor');
 const announcement = document.querySelector('#colorAnnouncement');
 
@@ -38,6 +39,24 @@ let pixelRatio = 1;
 let lastDown = null;
 let moved = false;
 let gridEnabled = false;
+let colorButtons = [];
+
+const PALETTE = [
+  '#ffffff', '#6b432a', '#e9e9e9', '#f4e4a7', '#bdbdbd', '#fff477',
+  '#8d8d8d', '#e3e300', '#4b4b4b', '#8be33e', '#000000', '#00c800',
+  '#f2aaaa', '#708c31', '#f28bb7', '#006b29', '#f234ba', '#bfe9f8',
+  '#ff5b5b', '#16c9d3', '#e40000', '#078ac8', '#c80000', '#1515df',
+  '#ffac68', '#211b78', '#f0a400', '#c36ce0', '#a26b42', '#800080',
+];
+
+function buildPalette() {
+  colorOptions.innerHTML = PALETTE.map((color, index) => `
+    <button type="button" class="color-option${index === 0 ? ' is-selected' : ''}"
+      style="--swatch: ${color}" data-color="${color}" aria-label="Renk ${index + 1}"
+      aria-pressed="${index === 0}" title="Renk ${index + 1}"></button>
+  `).join('');
+  colorButtons = [...colorOptions.querySelectorAll('.color-option')];
+}
 
 try {
   const storedPixels = JSON.parse(localStorage.getItem(PIXEL_STORAGE_KEY) || '{}');
@@ -129,6 +148,11 @@ function eventPoint(event) {
   return { x: event.clientX - rect.left, y: event.clientY - rect.top };
 }
 
+function updateCoordinates(point) {
+  const world = camera.toWorld(point.x, point.y);
+  coordinateReadout.textContent = `(${Math.floor(world.x)}, ${Math.floor(world.y)})`;
+}
+
 function pinchMetrics() {
   const [first, second] = [...pointers.values()];
   return {
@@ -165,7 +189,6 @@ function zoomAnimated(factor, x = camera.width / 2, y = camera.height / 2) {
     camera.scale = startScale * (target / startScale) ** eased;
     camera.x = x - anchor.x * camera.scale;
     camera.y = y - anchor.y * camera.scale;
-    if (progress === 1) camera.constrain();
     render();
     if (progress < 1) animation = requestAnimationFrame(frame);
     else animation = 0;
@@ -177,9 +200,9 @@ viewport.addEventListener('wheel', (event) => {
   event.preventDefault();
   stopAnimation();
   const point = eventPoint(event);
+  updateCoordinates(point);
   const pixels = event.deltaY * (event.deltaMode === 1 ? 16 : event.deltaMode === 2 ? camera.height : 1);
   camera.zoomTo(camera.scale * Math.exp(-Math.max(-240, Math.min(240, pixels)) * 0.003), point.x, point.y);
-  camera.constrain();
   render();
 }, { passive: false });
 
@@ -188,6 +211,7 @@ viewport.addEventListener('pointerdown', (event) => {
   stopAnimation();
   const point = eventPoint(event);
   pointers.set(event.pointerId, point);
+  updateCoordinates(point);
   lastDown = { point, pointerId: event.pointerId };
   moved = false;
   viewport.setPointerCapture(event.pointerId);
@@ -198,6 +222,7 @@ viewport.addEventListener('pointermove', (event) => {
   if (!pointers.has(event.pointerId)) return;
   const point = eventPoint(event);
   pointers.set(event.pointerId, point);
+  updateCoordinates(point);
   if (lastDown && Math.hypot(point.x - lastDown.point.x, point.y - lastDown.point.y) > 5) moved = true;
   if (gesture?.type === 'pinch' && pointers.size >= 2) {
     const metrics = pinchMetrics();
@@ -233,7 +258,6 @@ function releasePointer(event, shouldPlace) {
   pointers.delete(event.pointerId);
   if (viewport.hasPointerCapture(event.pointerId)) viewport.releasePointerCapture(event.pointerId);
   if (!pointers.size) {
-    camera.constrain();
     if (isTap) placePixel(point);
   }
   startGesture();
@@ -281,24 +305,9 @@ gridToggle.addEventListener('change', () => {
   render();
 });
 
-colorButtons.forEach((button) => {
-  button.addEventListener('click', () => {
-    colorButtons.forEach((option) => {
-      const selected = option === button;
-      option.classList.toggle('is-selected', selected);
-      option.setAttribute('aria-pressed', String(selected));
-    });
-    const name = button.getAttribute('aria-label');
-    pixelColor = button.dataset.color;
-    selectedColor.style.backgroundColor = pixelColor;
-    paletteToggle.title = `Renk paleti · ${name}`;
-    announcement.textContent = `${name} seçildi. Haritaya dokunarak piksel yerleştirebilirsin.`;
-  });
-});
-
 document.addEventListener('pointerdown', (event) => {
   if (!(event.target instanceof Element)) return;
-  if (!event.target.closest('.map-actions, .palette-panel, .chat-panel, .settings-panel')) setPanel(null);
+  if (!event.target.closest('.map-actions, .palette-panel, .chat-panel, .settings-panel, .settings-button')) setPanel(null);
 });
 
 document.addEventListener('keydown', (event) => {
@@ -319,7 +328,7 @@ document.addEventListener('keydown', (event) => {
     else if (['arrowright', 'd'].includes(key)) camera.pan(-80, 0);
     else if (['arrowup', 'w'].includes(key)) camera.pan(0, 80);
     else camera.pan(0, -80);
-    camera.constrain(); render();
+    render();
   }
 });
 
@@ -331,6 +340,20 @@ new ResizeObserver(() => {
   render();
 }).observe(viewport);
 
+buildPalette();
+colorButtons.forEach((button) => {
+  button.addEventListener('click', () => {
+    colorButtons.forEach((option) => {
+      const selected = option === button;
+      option.classList.toggle('is-selected', selected);
+      option.setAttribute('aria-pressed', String(selected));
+    });
+    pixelColor = button.dataset.color;
+    selectedColor.style.backgroundColor = pixelColor;
+    paletteToggle.title = `Renk paleti · ${button.getAttribute('aria-label')}`;
+    announcement.textContent = `Renk seçildi. Haritaya dokunarak piksel yerleştirebilirsin.`;
+  });
+});
 source.addEventListener('load', render);
 resizeCanvas();
 render();
