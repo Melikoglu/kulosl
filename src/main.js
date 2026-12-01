@@ -15,6 +15,9 @@ const chatToggle = document.querySelector('#chatToggle');
 const settingsToggle = document.querySelector('#settingsToggle');
 const profileToggle = document.querySelector('#profileToggle');
 const statsToggle = document.querySelector('#statsToggle');
+const helpToggle = document.querySelector('#helpToggle');
+const templateToggle = document.querySelector('#templateToggle');
+const downloadToggle = document.querySelector('#downloadToggle');
 const palettePanel = document.querySelector('#palettePanel');
 const chatPanel = document.querySelector('#chatPanel');
 const settingsPanel = document.querySelector('#settingsPanel');
@@ -120,20 +123,18 @@ function draw() {
   const firstBucketY = Math.max(0, Math.floor(sourceY / PIXEL_BUCKET_SIZE));
   const lastBucketX = Math.floor(Math.max(sourceX, sourceRight - 1) / PIXEL_BUCKET_SIZE);
   const lastBucketY = Math.floor(Math.max(sourceY, sourceBottom - 1) / PIXEL_BUCKET_SIZE);
-  for (let bucketX = firstBucketX; bucketX <= lastBucketX; bucketX += 1) {
-    for (let bucketY = firstBucketY; bucketY <= lastBucketY; bucketY += 1) {
-      const bucket = placedBuckets.get(`${bucketX}:${bucketY}`);
-      if (!bucket) continue;
-      for (const key of bucket) {
-        const color = placedPixels.get(key);
-        const [cellX, cellY] = key.split(':').map(Number);
-        const x = camera.x + cellX * CELL_SIZE * camera.scale;
-        const y = camera.y + cellY * CELL_SIZE * camera.scale;
-        const size = CELL_SIZE * camera.scale;
-        if (x + size < 0 || y + size < 0 || x > camera.width || y > camera.height) continue;
-        context.fillStyle = color;
-        context.fillRect(Math.floor(x), Math.floor(y), Math.max(1, Math.ceil(size)), Math.max(1, Math.ceil(size)));
-      }
+  for (const [keyForBucket, bucket] of placedBuckets) {
+    const [bucketX, bucketY] = keyForBucket.split(':').map(Number);
+    if (bucketX < firstBucketX || bucketX > lastBucketX || bucketY < firstBucketY || bucketY > lastBucketY) continue;
+    for (const key of bucket) {
+      const color = placedPixels.get(key);
+      const [cellX, cellY] = key.split(':').map(Number);
+      const x = camera.x + cellX * CELL_SIZE * camera.scale;
+      const y = camera.y + cellY * CELL_SIZE * camera.scale;
+      const size = CELL_SIZE * camera.scale;
+      if (x + size < 0 || y + size < 0 || x > camera.width || y > camera.height) continue;
+      context.fillStyle = color;
+      context.fillRect(Math.floor(x), Math.floor(y), Math.max(1, Math.ceil(size)), Math.max(1, Math.ceil(size)));
     }
   }
 
@@ -216,7 +217,7 @@ function zoomAnimated(factor, x = camera.width / 2, y = camera.height / 2) {
   const target = Math.min(camera.maxScale, Math.max(camera.minScale, startScale * factor));
   const anchor = camera.toWorld(x, y);
   const started = performance.now();
-  const duration = window.matchMedia('(prefers-reduced-motion: reduce)').matches ? 0 : 140;
+  const duration = window.matchMedia('(prefers-reduced-motion: reduce)').matches ? 0 : 110;
 
   function frame(now) {
     const progress = duration === 0 ? 1 : Math.min(1, (now - started) / duration);
@@ -224,7 +225,11 @@ function zoomAnimated(factor, x = camera.width / 2, y = camera.height / 2) {
     camera.scale = startScale * (target / startScale) ** eased;
     camera.x = x - anchor.x * camera.scale;
     camera.y = y - anchor.y * camera.scale;
-    render();
+    if (drawFrame) {
+      cancelAnimationFrame(drawFrame);
+      drawFrame = 0;
+    }
+    draw();
     if (progress < 1) animation = requestAnimationFrame(frame);
     else animation = 0;
   }
@@ -359,6 +364,30 @@ statsToggle.addEventListener('click', () => {
   setMenuOpen(false);
   setPanel(null);
   announcement.textContent = 'İstatistikler sonraki aşamada açılacak.';
+  menuToggle.focus();
+});
+helpToggle.addEventListener('click', () => {
+  setMenuOpen(false);
+  setPanel(null);
+  announcement.textContent = 'Haritayı sürükle, iki parmakla veya tekerlekle yakınlaştır. Dokunarak piksel yerleştir.';
+  menuToggle.focus();
+});
+templateToggle.addEventListener('click', () => {
+  setMenuOpen(false);
+  setPanel(null);
+  announcement.textContent = 'Şablonlar sonraki aşamada açılacak.';
+  menuToggle.focus();
+});
+downloadToggle.addEventListener('click', () => {
+  const payload = JSON.stringify({ map: { width: MAP_WIDTH, height: MAP_HEIGHT }, pixels: Object.fromEntries(placedPixels) }, null, 2);
+  const url = URL.createObjectURL(new Blob([payload], { type: 'application/json' }));
+  const link = document.createElement('a');
+  link.href = url;
+  link.download = 'mapcanvas-pixels.json';
+  link.click();
+  setTimeout(() => URL.revokeObjectURL(url), 1000);
+  setMenuOpen(false);
+  announcement.textContent = 'Yerel pikseller indirildi.';
   menuToggle.focus();
 });
 chatClose.addEventListener('click', () => { setPanel(null); chatToggle.focus(); });

@@ -22,7 +22,7 @@ export class MapCamera {
   }
 
   get maxScale() {
-    return Math.max(16, this.fitScale);
+    return Math.max(64, this.fitScale);
   }
 
   fit() {

@@ -84,7 +84,7 @@ test('enforces fitScale as the minimum and maxScale as the maximum zoom', () => 
 
   camera.zoomTo(camera.maxScale + 1, 600, 400);
   close(camera.scale, camera.maxScale);
-  assert.equal(camera.maxScale, 16);
+  assert.equal(camera.maxScale, 64);
 });
 
 test('pan keeps fitted maps at an edge instead of snapping them back to center', () => {
