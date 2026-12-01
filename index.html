@@ -75,7 +75,7 @@
             <button class="text-action" id="authModeToggle" type="button">Zaten hesabım var</button>
           </div>
           <div id="profileLoggedIn" hidden>
-            <div class="profile-hero"><button id="avatarUploadButton" class="profile-avatar profile-avatar-button" type="button" aria-label="Profil resmi seç"><img id="profileAvatarImage" alt="Profil resmi" hidden /><span id="profileAvatarFallback">●</span><span class="avatar-edit-mark">+</span></button><h2>Profil</h2><strong id="profileUserName">@oyuncu</strong><small id="profileUserCountry">Türkiye</small><input id="avatarFileInput" type="file" accept="image/png,image/jpeg,image/webp,image/gif" hidden /></div>
+            <div class="profile-hero"><button id="avatarUploadButton" class="profile-avatar profile-avatar-button" type="button" aria-label="Profil resmi seç"><img id="profileAvatarImage" alt="Profil resmi" hidden /><span id="profileAvatarFallback">●</span><span class="avatar-edit-mark">+</span></button><h2>Profil</h2><strong id="profileUserName">@oyuncu</strong><small id="profileUserCountry">Türkiye</small><small id="profileJoinedAt">Katılım: —</small><input id="avatarFileInput" type="file" accept="image/png,image/jpeg,image/webp,image/gif" hidden /></div>
             <div class="profile-stats"><div><span>Ortak Pikseller</span><strong id="profilePixelCount">0</strong></div><div><span>Durum</span><strong id="profileLiveState">Canlı</strong></div></div>
             <p class="profile-live-note">Profil resmine dokunarak değiştirebilirsin.</p>
             <button class="panel-action" id="logoutButton" type="button">Çıkış yap</button>
@@ -87,17 +87,15 @@
       <section class="settings-panel" id="settingsPanel" aria-labelledby="settingsTitle" hidden>
         <header class="panel-header"><h1 id="settingsTitle">Ayarlar</h1><button id="settingsClose" type="button" class="close-button" aria-label="Ayarları kapat"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="m6 6 12 12M6 18 18 6" /></svg></button></header>
         <label class="setting-row" for="gridToggle"><span><strong>Izgara modu</strong><small>Yakınlaştırınca piksel çizgilerini göster</small></span><input id="gridToggle" type="checkbox" /><span class="toggle-track" aria-hidden="true"><span class="toggle-thumb"></span></span></label>
+        <label class="setting-row" for="activityToggle"><span><strong>Piksel aktifliğini göster</strong><small>Yeni pikselin çevresinde kırmızı uyarı dairesi göster</small></span><input id="activityToggle" type="checkbox" checked /><span class="toggle-track" aria-hidden="true"><span class="toggle-thumb"></span></span></label>
       </section>
       <section class="stats-panel" id="statsPanel" aria-labelledby="statsTitle" hidden>
         <header class="panel-header"><h1 id="statsTitle">İstatistikler</h1><button id="statsClose" type="button" class="close-button" aria-label="İstatistikleri kapat"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="m6 6 12 12M6 18 18 6" /></svg></button></header>
         <div class="stats-body">
-          <div class="stats-grid">
-            <div><span>Çevrimiçi</span><strong id="statsOnlineCount">0</strong></div>
-            <div><span>Ortak pikseller</span><strong id="statsPixelCount">0</strong></div>
-            <div><span>Piksel süresi</span><strong id="statsCooldown">60s</strong></div>
-            <div><span>Harita</span><strong id="statsMapSize">6400 × 5473</strong></div>
-          </div>
-          <p class="stats-status" id="statsStatus">Giriş gerekli</p>
+          <div class="stats-grid"><div><span>Çevrimiçi</span><strong id="statsOnlineCount">0</strong></div><div><span>Ortak pikseller</span><strong id="statsPixelCount">0</strong></div><div><span>Piksel süresi</span><strong id="statsCooldown">60s</strong></div><div><span>Harita</span><strong id="statsMapSize">6400 × 5473</strong></div></div>
+          <div class="stats-periods" role="tablist" aria-label="İstatistik dönemi"><button type="button" data-stats-period="day" aria-selected="true">Günlük</button><button type="button" data-stats-period="week" aria-selected="false">Haftalık</button><button type="button" data-stats-period="month" aria-selected="false">Aylık</button></div>
+          <div class="stats-rankings"><section><h2>En çok pixel atan kullanıcılar</h2><ol id="statsUsers"></ol></section><section><h2>En çok atılan renkler</h2><ol id="statsColors"></ol></section><section><h2>En çok pixel atan milliyetler</h2><ol id="statsCountries"></ol></section></div>
+          <p class="stats-status" id="statsStatus">İstatistikler yükleniyor…</p>
         </div>
       </section>
       <span class="sr-only" id="colorAnnouncement" role="status" aria-live="polite"></span>

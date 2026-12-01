@@ -5,6 +5,7 @@ import {
   getDirectMessages,
   getMe,
   getPixels,
+  getStats,
   hasSession,
   heartbeat,
   loginAccount,
@@ -43,6 +44,7 @@ const profileClose = document.querySelector('#profileClose');
 const settingsClose = document.querySelector('#settingsClose');
 const statsClose = document.querySelector('#statsClose');
 const gridToggle = document.querySelector('#gridToggle');
+const activityToggle = document.querySelector('#activityToggle');
 const colorOptions = document.querySelector('#colorOptions');
 const coordinateReadout = document.querySelector('#coordinateReadout');
 const selectedColor = document.querySelector('#selectedColor');
@@ -82,10 +84,15 @@ const avatarUploadButton = document.querySelector('#avatarUploadButton');
 const avatarFileInput = document.querySelector('#avatarFileInput');
 const profilePixelCount = document.querySelector('#profilePixelCount');
 const profileLiveState = document.querySelector('#profileLiveState');
+const profileJoinedAt = document.querySelector('#profileJoinedAt');
 const statsOnlineCount = document.querySelector('#statsOnlineCount');
 const statsPixelCount = document.querySelector('#statsPixelCount');
 const statsCooldown = document.querySelector('#statsCooldown');
+const statsMapSize = document.querySelector('#statsMapSize');
 const statsStatus = document.querySelector('#statsStatus');
+const statsUsers = document.querySelector('#statsUsers');
+const statsColors = document.querySelector('#statsColors');
+const statsCountries = document.querySelector('#statsCountries');
 
 const camera = new MapCamera(viewport.clientWidth, viewport.clientHeight);
 const pointers = new Map();
@@ -93,6 +100,9 @@ const placedPixels = new Map();
 const placedBuckets = new Map();
 const CELL_SIZE = 1;
 const PIXEL_STORAGE_KEY = 'mapcanvas:placed-pixels:v2';
+const CAMERA_STORAGE_KEY = 'mapcanvas:camera:v1';
+const CHAT_SCROLL_KEY = 'mapcanvas:chat-scroll:v1';
+const ACTIVITY_STORAGE_KEY = 'mapcanvas:pixel-activity:v1';
 const MAX_DPR = 1.5;
 const PIXEL_BUCKET_SIZE = 64;
 const MAX_ENERGY = 60;
@@ -115,10 +125,38 @@ let directTarget = null;
 let lastDmId = 0;
 let latestPixelRequest = 0;
 let pixelSyncInFlight = false;
+let statsPeriod = 'day';
+let statsRequestInFlight = false;
+let chatRestorePending = false;
+let cameraSaveTimer = 0;
+const activityAlerts = new Map();
 let cooldownSeconds = MAX_ENERGY;
 let cooldownUpdatedAt = performance.now();
 let readySoundPlayed = true;
 let audioContext = null;
+
+function scheduleCameraSave() {
+  if (cameraSaveTimer) return;
+  cameraSaveTimer = window.setTimeout(() => {
+    cameraSaveTimer = 0;
+    try {
+      localStorage.setItem(CAMERA_STORAGE_KEY, JSON.stringify({ x: camera.x, y: camera.y, scale: camera.scale }));
+    } catch { /* Storage is optional. */ }
+  }, 120);
+}
+
+function restoreCamera() {
+  try {
+    const state = JSON.parse(localStorage.getItem(CAMERA_STORAGE_KEY) || 'null');
+    if (!state || !Number.isFinite(state.scale) || !Number.isFinite(state.x) || !Number.isFinite(state.y)) return;
+    camera.scale = Math.min(camera.maxScale, Math.max(camera.minScale, state.scale));
+    camera.x = state.x;
+    camera.y = state.y;
+    camera.constrain();
+  } catch { /* Storage is optional. */ }
+}
+
+restoreCamera();
 
 const PALETTE = [
   '#ffffff', '#6b432a', '#e9e9e9', '#f4e4a7', '#bdbdbd', '#fff477',
@@ -222,6 +260,29 @@ function draw() {
     }
   }
 
+  if (activityToggle.checked) {
+    const now = performance.now();
+    context.save();
+    context.strokeStyle = '#e31b23';
+    context.lineWidth = Math.max(1.5, Math.min(3, camera.scale * .12));
+    for (const [key, expiresAt] of activityAlerts) {
+      if (expiresAt <= now) {
+        activityAlerts.delete(key);
+        continue;
+      }
+      const [cellX, cellY] = key.split(':').map(Number);
+      const x = camera.x + (cellX + .5) * camera.scale;
+      const y = camera.y + (cellY + .5) * camera.scale;
+      const radius = Math.max(5, Math.min(22, camera.scale * 3.5));
+      if (x + radius < 0 || y + radius < 0 || x - radius > camera.width || y - radius > camera.height) continue;
+      context.beginPath();
+      context.arc(x, y, radius, 0, Math.PI * 2);
+      context.stroke();
+    }
+    context.restore();
+    if (activityAlerts.size) window.setTimeout(render, 180);
+  }
+
   if (gridEnabled && camera.scale >= 2) {
     const step = camera.scale >= 4 ? 1 : Math.ceil(4 / camera.scale);
     const firstX = Math.max(0, Math.ceil(sourceX / step) * step);
@@ -302,7 +363,8 @@ function zoomAnimated(factor, x = camera.width / 2, y = camera.height / 2) {
     camera.y = y - anchor.y * camera.scale;
     if (drawFrame) { cancelAnimationFrame(drawFrame); drawFrame = 0; }
     draw();
-    if (progress < 1) animation = requestAnimationFrame(frame); else animation = 0;
+    if (progress < 1) animation = requestAnimationFrame(frame);
+    else { animation = 0; scheduleCameraSave(); }
   }
   animation = requestAnimationFrame(frame);
 }
@@ -390,6 +452,7 @@ function renderStats() {
   statsOnlineCount.textContent = onlineCount.textContent;
   statsPixelCount.textContent = String(placedPixels.size);
   statsCooldown.textContent = `${Math.ceil(currentCooldown())}s`;
+  statsMapSize.textContent = `${MAP_WIDTH} × ${MAP_HEIGHT}`;
   statsStatus.textContent = connectionStatus.textContent || 'giriş gerekli';
 }
 
@@ -412,12 +475,35 @@ function renderProfile() {
   if (currentUser) {
     profileUserName.textContent = `@${currentUser.username}`;
     profileUserCountry.textContent = currentUser.country;
+    profileJoinedAt.textContent = `Katılım: ${new Intl.DateTimeFormat('tr-TR', { dateStyle: 'medium' }).format(new Date(currentUser.createdAt))}`;
     profilePixelCount.textContent = String(placedPixels.size);
     profileLiveState.textContent = connectionStatus.classList.contains('is-online') ? 'Canlı' : 'Bağlanıyor';
     profileAvatarImage.hidden = !currentUser.avatar;
     profileAvatarFallback.hidden = Boolean(currentUser.avatar);
     if (currentUser.avatar) profileAvatarImage.src = currentUser.avatar;
     showMessage(profileStatus, 'Hesabın canlı haritaya bağlı.');
+  }
+}
+
+function renderRankingList(element, rows, label) {
+  element.innerHTML = rows.length
+    ? rows.map((row, index) => `<li><span>${index + 1}. ${label(row)}</span><strong>${row.count}</strong></li>`).join('')
+    : '<li class="stats-empty">Henüz veri yok</li>';
+}
+
+async function refreshStats() {
+  if (statsRequestInFlight) return;
+  statsRequestInFlight = true;
+  try {
+    const payload = await getStats(statsPeriod);
+    renderRankingList(statsUsers, payload.users, (row) => `@${row.username}`);
+    renderRankingList(statsColors, payload.colors, (row) => `<i class="stats-swatch" style="background:${row.color}" aria-hidden="true"></i>${row.color}`);
+    renderRankingList(statsCountries, payload.countries, (row) => row.country);
+    statsStatus.textContent = `${statsPeriod === 'day' ? 'Günlük' : statsPeriod === 'week' ? 'Haftalık' : 'Aylık'} · saatlik güncellenir`;
+  } catch {
+    statsStatus.textContent = 'İstatistikler şu an alınamadı.';
+  } finally {
+    statsRequestInFlight = false;
   }
 }
 
@@ -431,13 +517,27 @@ function renderChatAccess() {
   }
 }
 
+function chatScrollStorageKey() {
+  return `${CHAT_SCROLL_KEY}:${directTarget ? `dm:${directTarget.username}` : 'channel'}`;
+}
+
+function restoreChatScroll() {
+  const saved = Number(localStorage.getItem(chatScrollStorageKey()));
+  if (chatRestorePending && Number.isFinite(saved)) chatMessages.scrollTop = saved;
+  else chatMessages.scrollTop = chatMessages.scrollHeight;
+  chatRestorePending = false;
+}
+
 async function loadRemotePixels(initial = false) {
   if (!initial && pixelSyncInFlight) return;
   pixelSyncInFlight = true;
   try {
     const payload = await getPixels(initial ? '' : lastPixelSync);
     if (initial) clearPlacedPixels();
-    payload.pixels.forEach((pixel) => setPlacedPixel(pixel.x, pixel.y, pixel.color));
+    payload.pixels.forEach((pixel) => {
+      setPlacedPixel(pixel.x, pixel.y, pixel.color);
+      if (!initial) activityAlerts.set(`${pixel.x}:${pixel.y}`, performance.now() + 5000);
+    });
     lastPixelSync = payload.latestUpdatedAt || lastPixelSync;
     localStorage.setItem(PIXEL_STORAGE_KEY, JSON.stringify(Object.fromEntries(placedPixels)));
     render();
@@ -473,7 +573,7 @@ function appendChatMessages(messages) {
   });
   chatMessages.append(fragment);
   while (chatMessages.children.length > 80) chatMessages.firstElementChild.remove();
-  chatMessages.scrollTop = chatMessages.scrollHeight;
+  restoreChatScroll();
 }
 
 function appendDirectMessages(messages) {
@@ -495,7 +595,7 @@ function appendDirectMessages(messages) {
   });
   chatMessages.append(fragment);
   while (chatMessages.children.length > 80) chatMessages.firstElementChild.remove();
-  chatMessages.scrollTop = chatMessages.scrollHeight;
+  restoreChatScroll();
 }
 
 async function syncChat() {
@@ -527,6 +627,7 @@ function showChannelChat() {
   chatTitle.textContent = 'Sohbet - Kanal: tr';
   chatBack.hidden = true;
   chatInput.placeholder = 'Mesaj yaz…';
+  chatRestorePending = true;
   void syncChat();
 }
 
@@ -539,6 +640,7 @@ function openDirectMessage(username) {
   chatTitle.textContent = `DM · @${username}`;
   chatBack.hidden = false;
   chatInput.placeholder = `@${username} kişisine yaz…`;
+  chatRestorePending = true;
   void syncChat();
 }
 
@@ -679,6 +781,16 @@ chatMessages.addEventListener('click', (event) => {
   const author = event.target.closest('[data-chat-user]');
   if (author) openDirectMessage(author.dataset.chatUser);
 });
+chatMessages.addEventListener('scroll', () => {
+  try { localStorage.setItem(chatScrollStorageKey(), String(chatMessages.scrollTop)); } catch { /* Storage is optional. */ }
+});
+statsPanel.addEventListener('click', (event) => {
+  const button = event.target.closest('[data-stats-period]');
+  if (!button) return;
+  statsPeriod = button.dataset.statsPeriod;
+  statsPanel.querySelectorAll('[data-stats-period]').forEach((tab) => tab.setAttribute('aria-selected', String(tab === button)));
+  void refreshStats();
+});
 
 viewport.addEventListener('wheel', (event) => {
   event.preventDefault();
@@ -687,6 +799,7 @@ viewport.addEventListener('wheel', (event) => {
   updateCoordinates(point);
   const pixels = event.deltaY * (event.deltaMode === 1 ? 16 : event.deltaMode === 2 ? camera.height : 1);
   camera.zoomTo(camera.scale * Math.exp(-Math.max(-240, Math.min(240, pixels)) * 0.003), point.x, point.y);
+  scheduleCameraSave();
   render();
 }, { passive: false });
 
@@ -718,6 +831,7 @@ viewport.addEventListener('pointermove', (event) => {
     camera.x = gesture.x + point.x - gesture.point.x;
     camera.y = gesture.y + point.y - gesture.point.y;
   }
+  scheduleCameraSave();
   render();
 });
 
@@ -738,6 +852,7 @@ async function placePixel(point) {
   // Render and play immediately. The network write continues in the background,
   // so a slow wake-up or database response does not make the map feel frozen.
   setPlacedPixel(cellX, cellY, pixelColor);
+  activityAlerts.set(key, performance.now() + 5000);
   localStorage.setItem(PIXEL_STORAGE_KEY, JSON.stringify(Object.fromEntries(placedPixels)));
   playPixelSound();
   announcement.textContent = `Piksel yerleştiriliyor. Koordinat ${cellX}, ${cellY}.`;
@@ -780,7 +895,7 @@ viewport.addEventListener('dblclick', (event) => event.preventDefault());
 
 zoomIn.addEventListener('click', () => zoomAnimated(1.6));
 zoomOut.addEventListener('click', () => zoomAnimated(1 / 1.6));
-fitMap.addEventListener('click', () => { stopAnimation(); camera.fit(); render(); });
+fitMap.addEventListener('click', () => { stopAnimation(); camera.fit(); scheduleCameraSave(); render(); });
 
 function setPanel(panel) {
   openPanel = panel;
@@ -800,6 +915,7 @@ function setPanel(panel) {
   settingsToggle.setAttribute('aria-label', panel === 'settings' ? 'Ayarları kapat' : 'Ayarları aç');
   statsToggle.setAttribute('aria-label', panel === 'stats' ? 'İstatistikleri kapat' : 'İstatistikleri aç');
   if (panel === 'chat') void syncChat();
+  if (panel === 'stats') void refreshStats();
 }
 
 function setMenuOpen(open) {
@@ -829,7 +945,16 @@ chatLoginHint.addEventListener('click', () => { setPanel('profile'); profileTogg
 profileClose.addEventListener('click', () => { setPanel(null); profileToggle.focus(); });
 settingsClose.addEventListener('click', () => { setPanel(null); setMenuOpen(false); menuToggle.focus(); });
 statsClose.addEventListener('click', () => { setPanel(null); setMenuOpen(false); statsToggle.focus(); });
-gridToggle.addEventListener('change', () => { gridEnabled = gridToggle.checked; announcement.textContent = `Izgara modu ${gridEnabled ? 'açıldı' : 'kapatıldı'}.`; render(); });
+gridToggle.addEventListener('change', () => {
+  gridEnabled = gridToggle.checked;
+  try { localStorage.setItem('mapcanvas:grid', String(gridEnabled)); } catch { /* Storage is optional. */ }
+  announcement.textContent = `Izgara modu ${gridEnabled ? 'açıldı' : 'kapatıldı'}.`;
+  render();
+});
+activityToggle.addEventListener('change', () => {
+  try { localStorage.setItem(ACTIVITY_STORAGE_KEY, String(activityToggle.checked)); } catch { /* Storage is optional. */ }
+  render();
+});
 
 document.addEventListener('pointerdown', (event) => {
   if (!(event.target instanceof Element)) return;
@@ -850,9 +975,22 @@ document.addEventListener('keydown', (event) => {
   else { stopAnimation(); if (key === '0') camera.fit(); else if (['arrowleft', 'a'].includes(key)) camera.pan(80, 0); else if (['arrowright', 'd'].includes(key)) camera.pan(-80, 0); else if (['arrowup', 'w'].includes(key)) camera.pan(0, 80); else camera.pan(0, -80); render(); }
 });
 
-new ResizeObserver(() => { stopAnimation(); resizeCanvas(); camera.resize(viewport.clientWidth, viewport.clientHeight); startGesture(); render(); }).observe(viewport);
+new ResizeObserver(() => {
+  stopAnimation();
+  resizeCanvas();
+  camera.resize(viewport.clientWidth, viewport.clientHeight);
+  startGesture();
+  scheduleCameraSave();
+  render();
+}).observe(viewport);
 
 buildPalette();
+try {
+  gridEnabled = localStorage.getItem('mapcanvas:grid') === 'true';
+  gridToggle.checked = gridEnabled;
+  const storedActivity = localStorage.getItem(ACTIVITY_STORAGE_KEY);
+  if (storedActivity !== null) activityToggle.checked = storedActivity === 'true';
+} catch { /* Storage is optional. */ }
 colorButtons.forEach((button) => {
   button.addEventListener('click', () => {
     colorButtons.forEach((option) => { const selected = option === button; option.classList.toggle('is-selected', selected); option.setAttribute('aria-pressed', String(selected)); });
@@ -884,6 +1022,7 @@ async function initializeLiveState() {
 
 setInterval(() => { void refreshPresence(); }, 10_000);
 setInterval(() => { void syncChat(); }, 2_500);
+setInterval(() => { if (openPanel === 'stats') void refreshStats(); }, 60 * 60 * 1_000);
 setInterval(() => {
   void loadRemotePixels(false).catch(() => {
     setConnection(false);

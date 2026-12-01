@@ -114,6 +114,10 @@ export async function getPixels(since = '') {
   return request(`/pixels${since ? `?since=${encodeURIComponent(since)}` : ''}`);
 }
 
+export async function getStats(period = 'day') {
+  return request(`/stats?period=${encodeURIComponent(period)}`);
+}
+
 export async function placeRemotePixel(x, y, color) {
   return request('/pixels', { method: 'POST', body: JSON.stringify({ x, y, color }) });
 }

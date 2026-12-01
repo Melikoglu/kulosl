@@ -143,6 +143,20 @@ export async function migrate() {
           ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci
         `);
         await connection.query(`
+          CREATE TABLE IF NOT EXISTS pixel_events (
+            id BIGINT UNSIGNED NOT NULL AUTO_INCREMENT,
+            x INT UNSIGNED NOT NULL,
+            y INT UNSIGNED NOT NULL,
+            color CHAR(7) NOT NULL,
+            user_id BIGINT UNSIGNED NOT NULL,
+            created_at DATETIME(3) NOT NULL DEFAULT CURRENT_TIMESTAMP(3),
+            PRIMARY KEY (id),
+            KEY pixel_events_time_idx (created_at),
+            KEY pixel_events_user_time_idx (user_id, created_at),
+            CONSTRAINT pixel_events_user_fk FOREIGN KEY (user_id) REFERENCES users(id) ON DELETE CASCADE
+          ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci
+        `);
+        await connection.query(`
           CREATE TABLE IF NOT EXISTS chat_messages (
             id BIGINT UNSIGNED NOT NULL AUTO_INCREMENT,
             user_id BIGINT UNSIGNED NOT NULL,

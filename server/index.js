@@ -229,6 +229,24 @@ async function handleApi(request, response, url) {
     return;
   }
 
+  if (request.method === 'GET' && url.pathname === '/api/stats') {
+    const period = ['day', 'week', 'month'].includes(url.searchParams.get('period')) ? url.searchParams.get('period') : 'day';
+    const interval = period === 'month' ? '30 DAY' : period === 'week' ? '7 DAY' : '1 DAY';
+    const [users, colors, countries] = await Promise.all([
+      database().execute(`SELECT u.username, COUNT(*) AS count FROM pixel_events e JOIN users u ON u.id = e.user_id WHERE e.created_at >= DATE_SUB(UTC_TIMESTAMP(3), INTERVAL ${interval}) GROUP BY e.user_id, u.username ORDER BY count DESC, u.username ASC LIMIT 10`),
+      database().execute(`SELECT color, COUNT(*) AS count FROM pixel_events WHERE created_at >= DATE_SUB(UTC_TIMESTAMP(3), INTERVAL ${interval}) GROUP BY color ORDER BY count DESC, color ASC LIMIT 10`),
+      database().execute(`SELECT u.country, COUNT(*) AS count FROM pixel_events e JOIN users u ON u.id = e.user_id WHERE e.created_at >= DATE_SUB(UTC_TIMESTAMP(3), INTERVAL ${interval}) GROUP BY u.country ORDER BY count DESC, u.country ASC LIMIT 10`),
+    ]);
+    sendJson(response, 200, {
+      period,
+      generatedAt: new Date().toISOString(),
+      users: users[0].map((row) => ({ username: row.username, count: Number(row.count) })),
+      colors: colors[0].map((row) => ({ color: row.color, count: Number(row.count) })),
+      countries: countries[0].map((row) => ({ country: row.country, count: Number(row.count) })),
+    });
+    return;
+  }
+
   if (request.method === 'POST' && url.pathname === '/api/presence') {
     const user = await requireUser(request, response);
     if (!user) return;
@@ -269,6 +287,7 @@ async function handleApi(request, response, url) {
          ON DUPLICATE KEY UPDATE color = VALUES(color), user_id = VALUES(user_id), updated_at = VALUES(updated_at)`,
         [x, y, color, user.id, now],
       );
+      await connection.execute('INSERT INTO pixel_events (x, y, color, user_id, created_at) VALUES (?, ?, ?, ?, ?)', [x, y, color, user.id, now]);
       await connection.commit();
       sendJson(response, 201, { pixel: { x, y, color, updatedAt: now.toISOString() }, energy: Math.floor(remaining) });
     } catch (error) {
