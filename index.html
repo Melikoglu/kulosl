@@ -15,10 +15,10 @@
         <img id="mapSource" class="map-source" src="./europe-map.png" width="6400" height="5473" alt="" draggable="false" />
       </div>
 
-      <div class="cooldown-bar is-ready" id="cooldownBar" role="status" aria-live="polite" aria-label="Piksel süresi 60 saniye">
+      <div class="cooldown-bar is-ready" id="cooldownBar" role="status" aria-live="polite" aria-label="Piksel süresi 120 saniye">
         <span class="cooldown-label" id="cooldownLabel">Hazır</span>
         <span class="cooldown-track" aria-hidden="true"><span class="cooldown-fill" id="cooldownFill"></span></span>
-        <strong id="cooldownValue">60s</strong>
+        <strong id="cooldownValue">120s</strong>
       </div>
 
       <div class="utility-controls">
@@ -30,7 +30,7 @@
           <button class="square-button menu-item" id="profileToggle" type="button" aria-label="Profili aç" aria-expanded="false" aria-controls="profilePanel" title="Profil"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="8" r="3.5" /><path d="M5 20a7 7 0 0 1 14 0" /></svg></button>
           <button class="square-button menu-item" id="statsToggle" type="button" aria-label="İstatistikleri aç" aria-expanded="false" aria-controls="statsPanel" title="İstatistikler"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 19V10M12 19V5M19 19V8" /></svg></button>
           <button class="square-button menu-item" id="helpToggle" type="button" aria-label="Yardımı aç" title="Yardım"><span class="question-mark" aria-hidden="true">?</span></button>
-          <button class="square-button menu-item" id="templateToggle" type="button" aria-label="Şablonları aç" title="Şablon"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 3h9l3 3v15H6zM15 3v4h4M9 11h6M9 15h6" /></svg></button>
+          <button class="square-button menu-item" id="templateToggle" type="button" aria-label="Şablonları aç" aria-expanded="false" aria-controls="templatePanel" title="Şablon"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 3h9l3 3v15H6zM15 3v4h4M9 11h6M9 15h6" /></svg></button>
           <button class="square-button menu-item" id="downloadToggle" type="button" aria-label="Pikselleri indir" title="İndir"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3v12m0 0 4-4m-4 4-4-4M5 19h14" /></svg></button>
         </nav>
       </div>
@@ -105,7 +105,7 @@
       <section class="stats-panel" id="statsPanel" aria-labelledby="statsTitle" hidden>
         <header class="panel-header"><h1 id="statsTitle">İstatistikler</h1><button id="statsClose" type="button" class="close-button" aria-label="İstatistikleri kapat"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="m6 6 12 12M6 18 18 6" /></svg></button></header>
         <div class="stats-body">
-          <div class="stats-grid"><div><span>Çevrimiçi</span><strong id="statsOnlineCount">0</strong></div><div><span>Ortak pikseller</span><strong id="statsPixelCount">0</strong></div><div><span>Piksel süresi</span><strong id="statsCooldown">60s</strong></div><div><span>Harita</span><strong id="statsMapSize">6400 × 5473</strong></div></div>
+          <div class="stats-grid"><div><span>Çevrimiçi</span><strong id="statsOnlineCount">0</strong></div><div><span>Ortak pikseller</span><strong id="statsPixelCount">0</strong></div><div><span>Piksel süresi</span><strong id="statsCooldown">120s</strong></div><div><span>Harita</span><strong id="statsMapSize">6400 × 5473</strong></div></div>
           <div class="stats-periods" role="tablist" aria-label="İstatistik dönemi"><button type="button" data-stats-period="day" aria-selected="true">Günlük</button><button type="button" data-stats-period="week" aria-selected="false">Haftalık</button><button type="button" data-stats-period="month" aria-selected="false">Aylık</button></div>
           <div class="stats-rankings"><section><h2>En çok pixel atan kullanıcılar</h2><ol id="statsUsers"></ol></section><section><h2>En çok atılan renkler</h2><ol id="statsColors"></ol></section><section><h2>En çok pixel atan milliyetler</h2><ol id="statsCountries"></ol></section></div>
           <p class="stats-status" id="statsStatus">İstatistikler yükleniyor…</p>

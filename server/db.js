@@ -106,7 +106,7 @@ export async function migrate() {
             password_hash VARCHAR(255) NOT NULL,
             country VARCHAR(40) NOT NULL,
             avatar_data MEDIUMTEXT NULL,
-            energy_seconds DECIMAL(8,3) NOT NULL DEFAULT 60,
+            energy_seconds DECIMAL(8,3) NOT NULL DEFAULT 120,
             energy_updated_at DATETIME(3) NOT NULL DEFAULT CURRENT_TIMESTAMP(3),
             created_at DATETIME(3) NOT NULL DEFAULT CURRENT_TIMESTAMP(3),
             PRIMARY KEY (id),
@@ -118,6 +118,7 @@ export async function migrate() {
         } catch (error) {
           if (!['ER_DUP_FIELDNAME', 'ER_DUP_COLUMN'].includes(error.code)) throw error;
         }
+        await connection.query('ALTER TABLE users MODIFY COLUMN energy_seconds DECIMAL(8,3) NOT NULL DEFAULT 120');
         await connection.query(`
           CREATE TABLE IF NOT EXISTS sessions (
             token_hash CHAR(64) NOT NULL,

@@ -119,7 +119,7 @@ const CHAT_SCROLL_KEY = 'mapcanvas:chat-scroll:v1';
 const SETTINGS_STORAGE_KEY = 'mapcanvas:settings:v1';
 const MAX_DPR = 1.5;
 const PIXEL_BUCKET_SIZE = 64;
-const MAX_ENERGY = 60;
+const MAX_ENERGY = 120;
 let gesture = null;
 let animation = 0;
 let drawFrame = 0;
@@ -495,7 +495,7 @@ setInterval(() => {
   if (value >= MAX_ENERGY - 0.01 && !readySoundPlayed) {
     readySoundPlayed = true;
     playReadySound();
-    announcement.textContent = 'Piksel süren 60 saniyeye ulaştı.';
+    announcement.textContent = 'Piksel süren 120 saniyeye ulaştı.';
   }
   updateCooldownUI();
 }, 250);
@@ -611,6 +611,12 @@ async function loadRemotePixels(initial = false) {
 
 function countryFlagMarkup(country) {
   return country === 'Türkiye' ? '<img class="country-flag" src="https://cdn.gs-os.com/cf/tr.gif" alt="Türkiye" />' : '';
+}
+
+function openTemplatePanel() {
+  setPanel('template');
+  templateToggle.setAttribute('aria-expanded', 'true');
+  if (!templateImage) templateStatus.textContent = 'Resim seç, koordinatını gir ve uygula.';
 }
 
 function avatarMarkup(avatar, username) {
@@ -927,9 +933,15 @@ function enqueuePaintPoint(point) {
   const cellY = Math.floor(world.y / CELL_SIZE);
   const key = `${cellX}:${cellY}`;
   if (key === lastPaintKey || paintQueue.some((item) => item.key === key)) return;
+  const pendingPixels = paintQueue.length + (paintInFlight ? 1 : 0);
+  if (currentCooldown() < (pendingPixels + 1) * 4) {
+    announcement.textContent = 'Piksel süren dolana kadar bekle.';
+    return;
+  }
   lastPaintKey = key;
   const color = templateColorAt(cellX, cellY);
   if (!color) return;
+  if (placedPixels.get(key) === color) return;
   const previousColor = placedPixels.get(key);
   setPlacedPixel(cellX, cellY, color);
   localStorage.setItem(PIXEL_STORAGE_KEY, JSON.stringify(Object.fromEntries(placedPixels)));
@@ -969,6 +981,7 @@ async function placePixel(point, colorOverride = pixelColor, optimisticState = n
   const cellY = Math.floor(world.y / CELL_SIZE);
   const key = `${cellX}:${cellY}`;
   const color = colorOverride;
+  if (placedPixels.get(key) === color) return;
   const previousColor = optimisticState ? optimisticState.previousColor : placedPixels.get(key);
   const requestId = ++latestPixelRequest;
 
@@ -1115,6 +1128,7 @@ function setPanel(panel) {
   profileToggle.setAttribute('aria-expanded', String(panel === 'profile'));
   settingsToggle.setAttribute('aria-expanded', String(panel === 'settings'));
   statsToggle.setAttribute('aria-expanded', String(panel === 'stats'));
+  templateToggle.setAttribute('aria-expanded', String(panel === 'template'));
   paletteToggle.setAttribute('aria-label', panel === 'palette' ? 'Renk paletini kapat' : 'Renk paletini aç');
   chatToggle.setAttribute('aria-label', panel === 'chat' ? 'Sohbeti kapat' : 'Sohbeti aç');
   profileToggle.setAttribute('aria-label', panel === 'profile' ? 'Profili kapat' : 'Profili aç');

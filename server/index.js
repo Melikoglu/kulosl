@@ -20,7 +20,7 @@ import {
 const PORT = Number(process.env.PORT || 3000);
 const MAP_WIDTH = 6400;
 const MAP_HEIGHT = 5473;
-const MAX_ENERGY = 60;
+const MAX_ENERGY = 120;
 const PIXEL_COST = 4;
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const rootDir = path.resolve(__dirname, '..');
@@ -275,6 +275,11 @@ async function handleApi(request, response, url) {
       await connection.beginTransaction();
       const [userRows] = await connection.execute('SELECT energy_seconds, energy_updated_at FROM users WHERE id = ? FOR UPDATE', [user.id]);
       const current = energyForUser(userRows[0]);
+      const [existingRows] = await connection.execute('SELECT color, updated_at AS updatedAt FROM pixels WHERE x = ? AND y = ? FOR UPDATE', [x, y]);
+      if (existingRows[0]?.color === color) {
+        await connection.commit();
+        return sendJson(response, 200, { pixel: { x, y, color, updatedAt: serializeDate(existingRows[0].updatedAt) }, energy: Math.floor(current), unchanged: true });
+      }
       if (current < PIXEL_COST) {
         await connection.rollback();
         return sendError(response, 429, 'Piksel süren dolana kadar bekle.', 'cooldown', { energy: Math.floor(current), needed: PIXEL_COST });
