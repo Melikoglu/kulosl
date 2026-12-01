@@ -2,22 +2,64 @@
 <html lang="tr">
   <head>
     <meta charset="UTF-8" />
-    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-    <meta name="theme-color" content="#08132d" />
-    <meta name="description" content="Avrupa haritası." />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
+    <meta name="theme-color" content="#001db1" />
+    <meta name="description" content="Avrupa haritasını yakınlaştır ve keşfet." />
     <title>MapCanvas</title>
   </head>
   <body>
     <main id="app" aria-label="Avrupa haritası">
-      <div class="map-viewport" id="mapViewport">
-        <img
-          id="mapImage"
-          class="map-image"
-          src="/europe-map.png"
-          alt="Siyah ülke sınırlarıyla beyaz Avrupa haritası ve mavi denizler"
-          draggable="false"
-        />
+      <div class="map-viewport" id="mapViewport" tabindex="0" role="region" aria-label="Etkileşimli harita. Sürükleyerek gezin, iki parmakla veya fare tekerleğiyle yakınlaştırın.">
+        <img id="mapImage" class="map-image" src="/europe-map.png" width="6400" height="5473"
+          alt="Siyah ülke sınırlarıyla beyaz Avrupa haritası ve mavi denizler" draggable="false" />
       </div>
+
+      <nav class="zoom-controls" aria-label="Harita yakınlaştırma kontrolleri">
+        <button class="square-button" id="zoomIn" type="button" aria-label="Yakınlaştır" title="Yakınlaştır (+ / E)">
+          <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 5v14M5 12h14" /></svg>
+        </button>
+        <button class="square-button" id="zoomOut" type="button" aria-label="Uzaklaştır" title="Uzaklaştır (− / Q)">
+          <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 12h14" /></svg>
+        </button>
+        <button class="square-button fit-button" id="fitMap" type="button" aria-label="Haritanın tamamını göster" title="Haritanın tamamını göster (0)">
+          <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M9 4H4v5m11-5h5v5M4 15v5h5m11-5v5h-5" /></svg>
+        </button>
+      </nav>
+
+      <div class="map-actions" aria-label="Harita araçları">
+        <button class="square-button" id="chatToggle" type="button" aria-label="Sohbeti aç" aria-expanded="false" aria-controls="chatPanel" title="Sohbet">
+          <svg viewBox="0 0 24 24" aria-hidden="true" class="chat-icon"><path d="M3 4h15v11H8l-5 4V4Zm17 4h2v14l-5-4h-5v-2h8V8Z" /></svg>
+        </button>
+        <button class="square-button palette-toggle" id="paletteToggle" type="button" aria-label="Renk paletini aç" aria-expanded="false" aria-controls="palettePanel" title="Renk paleti">
+          <svg viewBox="0 0 24 24" aria-hidden="true" class="palette-icon"><path d="M12 3a9 9 0 1 0 0 18h1.2a2.7 2.7 0 0 0 1.9-4.6.9.9 0 0 1 .6-1.5H17a4 4 0 0 0 4-4c0-4.4-4-7.9-9-7.9Z" /><circle cx="7.5" cy="10" r="1" /><circle cx="10" cy="6.8" r="1" /><circle cx="14" cy="6.8" r="1" /><circle cx="17" cy="9.5" r="1" /></svg>
+          <span class="selected-color" id="selectedColor" aria-hidden="true"></span>
+        </button>
+      </div>
+
+      <section class="palette-panel" id="palettePanel" aria-label="Beş renk seçeneği" hidden>
+        <div class="color-options" role="group" aria-label="Renk seç">
+          <button type="button" class="color-option is-selected" style="--swatch: #ffffff" data-color="#ffffff" aria-label="Beyaz" aria-pressed="true" title="Beyaz"></button>
+          <button type="button" class="color-option" style="--swatch: #000000" data-color="#000000" aria-label="Siyah" aria-pressed="false" title="Siyah"></button>
+          <button type="button" class="color-option" style="--swatch: #ff0000" data-color="#ff0000" aria-label="Kırmızı" aria-pressed="false" title="Kırmızı"></button>
+          <button type="button" class="color-option" style="--swatch: #00c000" data-color="#00c000" aria-label="Yeşil" aria-pressed="false" title="Yeşil"></button>
+          <button type="button" class="color-option" style="--swatch: #001db1" data-color="#001db1" aria-label="Mavi" aria-pressed="false" title="Mavi"></button>
+        </div>
+      </section>
+
+      <section class="chat-panel" id="chatPanel" aria-labelledby="chatTitle" hidden>
+        <header class="chat-header">
+          <h1 id="chatTitle">Sohbet</h1>
+          <button id="chatClose" type="button" class="close-button" aria-label="Sohbeti kapat">
+            <svg viewBox="0 0 24 24" aria-hidden="true"><path d="m6 6 12 12M6 18 18 6" /></svg>
+          </button>
+        </header>
+        <div class="chat-empty">
+          <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 4h16v12H9l-5 4V4Z" /><path d="M8 8h8m-8 4h5" /></svg>
+          <p>Henüz kimse yok.</p>
+          <span>Çok oyunculu sohbet henüz bağlı değil.</span>
+        </div>
+      </section>
+      <span class="sr-only" id="colorAnnouncement" role="status" aria-live="polite"></span>
     </main>
     <script type="module" src="/src/main.js"></script>
   </body>
