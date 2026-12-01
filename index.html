@@ -28,7 +28,7 @@
         <nav class="utility-menu" id="utilityMenu" aria-label="Hesap ve uygulama menüsü" hidden>
           <button class="square-button menu-item" id="settingsToggle" type="button" aria-label="Ayarları aç" aria-expanded="false" aria-controls="settingsPanel" title="Ayarlar"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 8.5a3.5 3.5 0 1 0 0 7 3.5 3.5 0 0 0 0-7Zm8 3.5-1.7-.6a6.8 6.8 0 0 0-.5-1.2l.8-1.6-1.9-1.9-1.6.8a6.8 6.8 0 0 0-1.2-.5L13.3 5h-2.6l-.6 2a6.8 6.8 0 0 0-1.2.5l-1.6-.8-1.9 1.9.8 1.6a6.8 6.8 0 0 0-.5 1.2L4 12v2l1.7.6c.1.4.3.8.5 1.2l-.8 1.6 1.9 1.9 1.6-.8c.4.2.8.4 1.2.5l.6 2h2.6l.6-2c.4-.1.8-.3 1.2-.5l1.6.8 1.9-.8 1.9-1.9-.8-1.6c.2-.4.4-.8.5-1.2L20 14v-2Z" /></svg></button>
           <button class="square-button menu-item" id="profileToggle" type="button" aria-label="Profili aç" aria-expanded="false" aria-controls="profilePanel" title="Profil"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="8" r="3.5" /><path d="M5 20a7 7 0 0 1 14 0" /></svg></button>
-          <button class="square-button menu-item" id="statsToggle" type="button" aria-label="İstatistikleri aç" title="İstatistikler"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 19V10M12 19V5M19 19V8" /></svg></button>
+          <button class="square-button menu-item" id="statsToggle" type="button" aria-label="İstatistikleri aç" aria-expanded="false" aria-controls="statsPanel" title="İstatistikler"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 19V10M12 19V5M19 19V8" /></svg></button>
           <button class="square-button menu-item" id="helpToggle" type="button" aria-label="Yardımı aç" title="Yardım"><span class="question-mark" aria-hidden="true">?</span></button>
           <button class="square-button menu-item" id="templateToggle" type="button" aria-label="Şablonları aç" title="Şablon"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 3h9l3 3v15H6zM15 3v4h4M9 11h6M9 15h6" /></svg></button>
           <button class="square-button menu-item" id="downloadToggle" type="button" aria-label="Pikselleri indir" title="İndir"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3v12m0 0 4-4m-4 4-4-4M5 19h14" /></svg></button>
@@ -87,6 +87,18 @@
       <section class="settings-panel" id="settingsPanel" aria-labelledby="settingsTitle" hidden>
         <header class="panel-header"><h1 id="settingsTitle">Ayarlar</h1><button id="settingsClose" type="button" class="close-button" aria-label="Ayarları kapat"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="m6 6 12 12M6 18 18 6" /></svg></button></header>
         <label class="setting-row" for="gridToggle"><span><strong>Izgara modu</strong><small>Yakınlaştırınca piksel çizgilerini göster</small></span><input id="gridToggle" type="checkbox" /><span class="toggle-track" aria-hidden="true"><span class="toggle-thumb"></span></span></label>
+      </section>
+      <section class="stats-panel" id="statsPanel" aria-labelledby="statsTitle" hidden>
+        <header class="panel-header"><h1 id="statsTitle">İstatistikler</h1><button id="statsClose" type="button" class="close-button" aria-label="İstatistikleri kapat"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="m6 6 12 12M6 18 18 6" /></svg></button></header>
+        <div class="stats-body">
+          <div class="stats-grid">
+            <div><span>Çevrimiçi</span><strong id="statsOnlineCount">0</strong></div>
+            <div><span>Ortak pikseller</span><strong id="statsPixelCount">0</strong></div>
+            <div><span>Piksel süresi</span><strong id="statsCooldown">60s</strong></div>
+            <div><span>Harita</span><strong id="statsMapSize">6400 × 5473</strong></div>
+          </div>
+          <p class="stats-status" id="statsStatus">Giriş gerekli</p>
+        </div>
       </section>
       <span class="sr-only" id="colorAnnouncement" role="status" aria-live="polite"></span>
     </main>

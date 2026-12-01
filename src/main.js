@@ -37,9 +37,11 @@ const palettePanel = document.querySelector('#palettePanel');
 const chatPanel = document.querySelector('#chatPanel');
 const profilePanel = document.querySelector('#profilePanel');
 const settingsPanel = document.querySelector('#settingsPanel');
+const statsPanel = document.querySelector('#statsPanel');
 const chatClose = document.querySelector('#chatClose');
 const profileClose = document.querySelector('#profileClose');
 const settingsClose = document.querySelector('#settingsClose');
+const statsClose = document.querySelector('#statsClose');
 const gridToggle = document.querySelector('#gridToggle');
 const colorOptions = document.querySelector('#colorOptions');
 const coordinateReadout = document.querySelector('#coordinateReadout');
@@ -80,6 +82,10 @@ const avatarUploadButton = document.querySelector('#avatarUploadButton');
 const avatarFileInput = document.querySelector('#avatarFileInput');
 const profilePixelCount = document.querySelector('#profilePixelCount');
 const profileLiveState = document.querySelector('#profileLiveState');
+const statsOnlineCount = document.querySelector('#statsOnlineCount');
+const statsPixelCount = document.querySelector('#statsPixelCount');
+const statsCooldown = document.querySelector('#statsCooldown');
+const statsStatus = document.querySelector('#statsStatus');
 
 const camera = new MapCamera(viewport.clientWidth, viewport.clientHeight);
 const pointers = new Map();
@@ -150,6 +156,7 @@ function setPlacedPixel(cellX, cellY, color) {
   const key = `${cellX}:${cellY}`;
   if (!placedPixels.has(key)) indexPlacedPixel(key);
   placedPixels.set(key, color);
+  renderStats();
 }
 
 function removePlacedPixel(cellX, cellY) {
@@ -354,6 +361,7 @@ function updateCooldownUI() {
   cooldownBar.classList.toggle('is-ready', value >= MAX_ENERGY - 0.01);
   cooldownBar.setAttribute('aria-label', `Piksel süresi ${Math.ceil(value)} saniye`);
   cooldownLabel.textContent = value >= MAX_ENERGY - 0.01 ? 'Hazır' : 'Piksel süresi';
+  renderStats();
 }
 
 setInterval(() => {
@@ -369,10 +377,20 @@ setInterval(() => {
 function setConnection(online, text = '') {
   connectionStatus.classList.toggle('is-online', online);
   connectionStatus.textContent = text || (online ? 'canlı' : 'bağlantı yok');
+  renderStats();
 }
 
 function setOnlineCount(value) {
   onlineCount.textContent = Number.isFinite(Number(value)) ? String(value) : '0';
+  renderStats();
+}
+
+function renderStats() {
+  if (!statsOnlineCount) return;
+  statsOnlineCount.textContent = onlineCount.textContent;
+  statsPixelCount.textContent = String(placedPixels.size);
+  statsCooldown.textContent = `${Math.ceil(currentCooldown())}s`;
+  statsStatus.textContent = connectionStatus.textContent || 'giriş gerekli';
 }
 
 function scheduleLiveRetry() {
@@ -549,6 +567,7 @@ async function handleLoggedIn(user, energy = MAX_ENERGY) {
   setCooldown(energy);
   renderProfile();
   renderChatAccess();
+  const presenceRequest = refreshPresence();
   let pixelsReady = false;
   try {
     await loadRemotePixels(true);
@@ -559,7 +578,7 @@ async function handleLoggedIn(user, energy = MAX_ENERGY) {
     scheduleLiveRetry();
   }
   if (pixelsReady) {
-    await refreshPresence();
+    await presenceRequest;
     await syncChat();
     if (connectionStatus.classList.contains('is-online')) {
       showMessage(profileStatus, 'Hesabın canlı haritaya bağlı.');
@@ -769,14 +788,17 @@ function setPanel(panel) {
   chatPanel.hidden = panel !== 'chat';
   profilePanel.hidden = panel !== 'profile';
   settingsPanel.hidden = panel !== 'settings';
+  statsPanel.hidden = panel !== 'stats';
   paletteToggle.setAttribute('aria-expanded', String(panel === 'palette'));
   chatToggle.setAttribute('aria-expanded', String(panel === 'chat'));
   profileToggle.setAttribute('aria-expanded', String(panel === 'profile'));
   settingsToggle.setAttribute('aria-expanded', String(panel === 'settings'));
+  statsToggle.setAttribute('aria-expanded', String(panel === 'stats'));
   paletteToggle.setAttribute('aria-label', panel === 'palette' ? 'Renk paletini kapat' : 'Renk paletini aç');
   chatToggle.setAttribute('aria-label', panel === 'chat' ? 'Sohbeti kapat' : 'Sohbeti aç');
   profileToggle.setAttribute('aria-label', panel === 'profile' ? 'Profili kapat' : 'Profili aç');
   settingsToggle.setAttribute('aria-label', panel === 'settings' ? 'Ayarları kapat' : 'Ayarları aç');
+  statsToggle.setAttribute('aria-label', panel === 'stats' ? 'İstatistikleri kapat' : 'İstatistikleri aç');
   if (panel === 'chat') void syncChat();
 }
 
@@ -792,7 +814,7 @@ chatToggle.addEventListener('click', () => setPanel(openPanel === 'chat' ? null 
 menuToggle.addEventListener('click', () => { const shouldOpen = utilityMenu.hidden; if (shouldOpen) setPanel(null); setMenuOpen(shouldOpen); });
 settingsToggle.addEventListener('click', () => { setMenuOpen(false); setPanel(openPanel === 'settings' ? null : 'settings'); });
 profileToggle.addEventListener('click', () => { setMenuOpen(false); setPanel(openPanel === 'profile' ? null : 'profile'); });
-statsToggle.addEventListener('click', () => { setMenuOpen(false); setPanel(null); announcement.textContent = currentUser ? `@${currentUser.username} · Ortak pikseller: ${placedPixels.size}` : 'İstatistikleri görmek için giriş yap.'; menuToggle.focus(); });
+statsToggle.addEventListener('click', () => { setMenuOpen(false); setPanel(openPanel === 'stats' ? null : 'stats'); statsToggle.focus(); });
 helpToggle.addEventListener('click', () => { setMenuOpen(false); setPanel(null); announcement.textContent = 'Haritayı sürükle, iki parmakla veya tekerlekle yakınlaştır. Çift dokunma zoom yapmaz; tek dokunuşla piksel yerleştir.'; menuToggle.focus(); });
 templateToggle.addEventListener('click', () => { setMenuOpen(false); setPanel(null); announcement.textContent = 'Şablonlar sonraki aşamada açılacak.'; menuToggle.focus(); });
 downloadToggle.addEventListener('click', () => {
@@ -806,16 +828,17 @@ chatClose.addEventListener('click', () => { setPanel(null); chatToggle.focus(); 
 chatLoginHint.addEventListener('click', () => { setPanel('profile'); profileToggle.focus(); });
 profileClose.addEventListener('click', () => { setPanel(null); profileToggle.focus(); });
 settingsClose.addEventListener('click', () => { setPanel(null); setMenuOpen(false); menuToggle.focus(); });
+statsClose.addEventListener('click', () => { setPanel(null); setMenuOpen(false); statsToggle.focus(); });
 gridToggle.addEventListener('change', () => { gridEnabled = gridToggle.checked; announcement.textContent = `Izgara modu ${gridEnabled ? 'açıldı' : 'kapatıldı'}.`; render(); });
 
 document.addEventListener('pointerdown', (event) => {
   if (!(event.target instanceof Element)) return;
-  if (!event.target.closest('.utility-controls, .map-actions, .palette-panel, .chat-panel, .profile-panel, .settings-panel')) { setPanel(null); setMenuOpen(false); }
+  if (!event.target.closest('.utility-controls, .map-actions, .palette-panel, .chat-panel, .profile-panel, .settings-panel, .stats-panel')) { setPanel(null); setMenuOpen(false); }
 });
 
 document.addEventListener('keydown', (event) => {
   if (event.key === 'Escape') {
-    const trigger = openPanel === 'palette' ? paletteToggle : openPanel === 'chat' ? chatToggle : openPanel === 'profile' ? profileToggle : openPanel === 'settings' ? settingsToggle : null;
+    const trigger = openPanel === 'palette' ? paletteToggle : openPanel === 'chat' ? chatToggle : openPanel === 'profile' ? profileToggle : openPanel === 'settings' ? settingsToggle : openPanel === 'stats' ? statsToggle : null;
     setPanel(null); setMenuOpen(false); (trigger || menuToggle).focus(); return;
   }
   if (event.ctrlKey || event.metaKey || event.altKey) return;

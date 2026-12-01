@@ -57,7 +57,7 @@ button:disabled { opacity: .55; cursor: default; }
 .online-counter svg { width: 16px; height: 16px; fill: none; stroke: #111; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }
 .online-counter span { max-width: 48px; overflow: hidden; color: #5b6870; font-size: 9px; text-overflow: ellipsis; white-space: nowrap; }
 .coordinate-readout { justify-content: center; width: min(170px, calc(100vw - 28px)); font-size: 12px; }
-.chat-panel, .profile-panel { position: fixed; right: var(--edge-right); bottom: var(--panel-bottom); z-index: 3; width: min(300px, calc(100vw - 28px)); max-height: calc(100dvh - 80px); overflow: auto; background: #f7f8f8; border: 1.5px solid #202020; border-radius: 0; box-shadow: 1px 2px 4px rgba(0,0,0,.24); }
+.chat-panel, .profile-panel, .stats-panel { position: fixed; right: var(--edge-right); bottom: var(--panel-bottom); z-index: 3; width: min(300px, calc(100vw - 28px)); max-height: calc(100dvh - 80px); overflow: auto; background: #f7f8f8; border: 1.5px solid #202020; border-radius: 0; box-shadow: 1px 2px 4px rgba(0,0,0,.24); }
 .settings-panel { position: fixed; left: var(--edge-left); top: calc(max(16px, env(safe-area-inset-top)) + var(--control-size) + 8px); z-index: 3; width: min(280px, calc(100vw - 28px)); max-height: calc(100dvh - 80px); overflow: auto; background: #f7f8f8; border: 1.5px solid #202020; border-radius: 0; box-shadow: 1px 2px 4px rgba(0,0,0,.24); }
 .panel-header, .chat-header, .settings-header { display: flex; align-items: center; justify-content: space-between; min-height: 42px; padding-left: 12px; border-bottom: 1px solid #aaa; background: #e4e8e9; }
 .panel-header h1, .chat-header h1, .settings-header h1 { margin: 0; font-size: 14px; font-weight: 600; }
@@ -118,7 +118,7 @@ button:disabled { opacity: .55; cursor: default; }
   .online-counter svg { width: 14px; height: 14px; }
   .online-counter span { max-width: 39px; font-size: 8px; }
   .coordinate-readout { width: min(142px, calc(100vw - 16px)); font-size: 11px; }
-  .chat-panel, .profile-panel, .settings-panel { width: min(280px, calc(100vw - 16px)); }
+  .chat-panel, .profile-panel, .stats-panel, .settings-panel { width: min(280px, calc(100vw - 16px)); }
 }
 
 @media (max-height: 400px) {
@@ -230,6 +230,20 @@ button:disabled { opacity: .55; cursor: default; }
   border: 1px solid #979797;
   box-shadow: 0 2px 8px rgba(0, 0, 0, .2);
 }
+.stats-panel {
+  width: min(320px, calc(100vw - 18px));
+  background: rgba(255, 255, 255, .96);
+  border: 1px solid #979797;
+  box-shadow: 0 2px 8px rgba(0, 0, 0, .2);
+}
+.stats-panel .panel-header { min-height: 34px; padding-left: 8px; background: #f4f4f4; }
+.stats-panel .panel-header h1 { font-size: 12px; }
+.stats-body { padding: 14px 18px 12px; }
+.stats-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 7px; }
+.stats-grid div { display: grid; gap: 3px; min-height: 48px; padding: 8px 6px; border: 1px solid #e1e4e5; background: #fafafa; text-align: center; }
+.stats-grid span { color: #8b8b8b; font-size: 10px; }
+.stats-grid strong { color: #493f5b; font-size: 13px; font-weight: 600; }
+.stats-status { margin: 11px 0 0; color: #12652f; font-size: 10px; text-align: center; }
 .profile-panel .panel-header { min-height: 34px; padding-left: 8px; background: #f4f4f4; }
 .profile-panel .panel-header h1 { font-size: 12px; }
 .profile-panel .profile-body { padding: 12px 18px 14px; }
@@ -248,5 +262,5 @@ button:disabled { opacity: .55; cursor: default; }
 .profile-panel #logoutButton { display: block; margin: 0 auto; }
 @media (max-width: 600px) {
   .chat-panel { width: min(350px, calc(100vw - 12px)); }
-  .profile-panel { width: min(320px, calc(100vw - 12px)); }
+  .profile-panel, .stats-panel { width: min(320px, calc(100vw - 12px)); }
 }
