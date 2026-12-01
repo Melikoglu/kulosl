@@ -17,7 +17,8 @@ export class MapCamera {
   }
 
   get minScale() {
-    return this.fitScale * 0.5;
+    // Never show a shrunken "mini map"; fit is the smallest useful map view.
+    return this.fitScale;
   }
 
   get maxScale() {
@@ -47,10 +48,10 @@ export class MapCamera {
     this.y += dy;
   }
 
-  /** Clamp after a gesture, not during it, to avoid fighting the user's fingers. */
+  /** Clamp after a gesture, not during it, while allowing a fitted map to rest at an edge. */
   constrain() {
     const constrainAxis = (offset, extent, viewport) => {
-      if (extent <= viewport) return (viewport - extent) / 2;
+      if (extent <= viewport) return Math.min(0, Math.max(viewport - extent, offset));
       return Math.min(0, Math.max(viewport - extent, offset));
     };
     this.x = constrainAxis(this.x, MAP_WIDTH * this.scale, this.width);

@@ -76,7 +76,7 @@ test('zooming to reciprocal absolute scales restores the original camera transfo
   close(camera.y, original.y);
 });
 
-test('enforces minScale and maxScale when zoom targets are outside the allowed range', () => {
+test('enforces fitScale as the minimum and maxScale as the maximum zoom', () => {
   const camera = new MapCamera(1200, 800);
 
   camera.zoomTo(camera.minScale - 1, 600, 400);
@@ -87,12 +87,11 @@ test('enforces minScale and maxScale when zoom targets are outside the allowed r
   assert.equal(camera.maxScale, 16);
 });
 
-test('pan applies deltas and constrain centers fitted axes but clamps oversized axes', () => {
+test('pan keeps fitted maps at an edge instead of snapping them back to center', () => {
   const fitted = new MapCamera(1200, 800);
-  const fittedX = fitted.x;
   fitted.pan(250, -100);
   fitted.constrain();
-  close(fitted.x, fittedX);
+  close(fitted.x, 0);
   close(fitted.y, 0);
 
   const zoomed = new MapCamera(1200, 800);

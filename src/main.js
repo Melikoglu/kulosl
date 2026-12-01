@@ -20,8 +20,10 @@ const announcement = document.querySelector('#colorAnnouncement');
 const camera = new MapCamera(viewport.clientWidth, viewport.clientHeight);
 const pointers = new Map();
 const placedPixels = new Map();
-const CELL_SIZE = 8;
-const PIXEL_STORAGE_KEY = 'mapcanvas:placed-pixels';
+// One placed pixel maps to one source-image pixel. This keeps painted cells aligned
+// with the 6400 x 5473 map instead of introducing a second, coarser grid.
+const CELL_SIZE = 1;
+const PIXEL_STORAGE_KEY = 'mapcanvas:placed-pixels:v2';
 const MAX_DPR = 2;
 let gesture = null;
 let animation = 0;
