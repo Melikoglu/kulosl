@@ -8,9 +8,13 @@ const source = document.querySelector('#mapSource');
 const zoomIn = document.querySelector('#zoomIn');
 const zoomOut = document.querySelector('#zoomOut');
 const fitMap = document.querySelector('#fitMap');
+const menuToggle = document.querySelector('#menuToggle');
+const utilityMenu = document.querySelector('#utilityMenu');
 const paletteToggle = document.querySelector('#paletteToggle');
 const chatToggle = document.querySelector('#chatToggle');
 const settingsToggle = document.querySelector('#settingsToggle');
+const profileToggle = document.querySelector('#profileToggle');
+const statsToggle = document.querySelector('#statsToggle');
 const palettePanel = document.querySelector('#palettePanel');
 const chatPanel = document.querySelector('#chatPanel');
 const settingsPanel = document.querySelector('#settingsPanel');
@@ -25,11 +29,13 @@ const announcement = document.querySelector('#colorAnnouncement');
 const camera = new MapCamera(viewport.clientWidth, viewport.clientHeight);
 const pointers = new Map();
 const placedPixels = new Map();
+const placedBuckets = new Map();
 // One placed pixel maps to one source-image pixel. This keeps painted cells aligned
 // with the 6400 x 5473 map instead of introducing a second, coarser grid.
 const CELL_SIZE = 1;
 const PIXEL_STORAGE_KEY = 'mapcanvas:placed-pixels:v2';
-const MAX_DPR = 2;
+const MAX_DPR = 1.5;
+const PIXEL_BUCKET_SIZE = 64;
 let gesture = null;
 let animation = 0;
 let drawFrame = 0;
@@ -58,10 +64,28 @@ function buildPalette() {
   colorButtons = [...colorOptions.querySelectorAll('.color-option')];
 }
 
+function bucketKey(cellX, cellY) {
+  return `${Math.floor(cellX / PIXEL_BUCKET_SIZE)}:${Math.floor(cellY / PIXEL_BUCKET_SIZE)}`;
+}
+
+function indexPlacedPixel(key) {
+  const [cellX, cellY] = key.split(':').map(Number);
+  const keyForBucket = bucketKey(cellX, cellY);
+  let bucket = placedBuckets.get(keyForBucket);
+  if (!bucket) {
+    bucket = new Set();
+    placedBuckets.set(keyForBucket, bucket);
+  }
+  bucket.add(key);
+}
+
 try {
   const storedPixels = JSON.parse(localStorage.getItem(PIXEL_STORAGE_KEY) || '{}');
   Object.entries(storedPixels).forEach(([key, color]) => {
-    if (typeof color === 'string' && /^#[0-9a-f]{6}$/i.test(color)) placedPixels.set(key, color);
+    if (typeof color === 'string' && /^#[0-9a-f]{6}$/i.test(color)) {
+      placedPixels.set(key, color);
+      indexPlacedPixel(key);
+    }
   });
 } catch {
   // Private browsing or blocked storage should not prevent the map from loading.
@@ -92,14 +116,25 @@ function draw() {
     );
   }
 
-  for (const [key, color] of placedPixels) {
-    const [cellX, cellY] = key.split(':').map(Number);
-    const x = camera.x + cellX * CELL_SIZE * camera.scale;
-    const y = camera.y + cellY * CELL_SIZE * camera.scale;
-    const size = CELL_SIZE * camera.scale;
-    if (x + size < 0 || y + size < 0 || x > camera.width || y > camera.height) continue;
-    context.fillStyle = color;
-    context.fillRect(Math.floor(x), Math.floor(y), Math.max(1, Math.ceil(size)), Math.max(1, Math.ceil(size)));
+  const firstBucketX = Math.max(0, Math.floor(sourceX / PIXEL_BUCKET_SIZE));
+  const firstBucketY = Math.max(0, Math.floor(sourceY / PIXEL_BUCKET_SIZE));
+  const lastBucketX = Math.floor(Math.max(sourceX, sourceRight - 1) / PIXEL_BUCKET_SIZE);
+  const lastBucketY = Math.floor(Math.max(sourceY, sourceBottom - 1) / PIXEL_BUCKET_SIZE);
+  for (let bucketX = firstBucketX; bucketX <= lastBucketX; bucketX += 1) {
+    for (let bucketY = firstBucketY; bucketY <= lastBucketY; bucketY += 1) {
+      const bucket = placedBuckets.get(`${bucketX}:${bucketY}`);
+      if (!bucket) continue;
+      for (const key of bucket) {
+        const color = placedPixels.get(key);
+        const [cellX, cellY] = key.split(':').map(Number);
+        const x = camera.x + cellX * CELL_SIZE * camera.scale;
+        const y = camera.y + cellY * CELL_SIZE * camera.scale;
+        const size = CELL_SIZE * camera.scale;
+        if (x + size < 0 || y + size < 0 || x > camera.width || y > camera.height) continue;
+        context.fillStyle = color;
+        context.fillRect(Math.floor(x), Math.floor(y), Math.max(1, Math.ceil(size)), Math.max(1, Math.ceil(size)));
+      }
+    }
   }
 
   if (gridEnabled && camera.scale >= 2) {
@@ -241,7 +276,9 @@ function placePixel(point) {
   if (world.x < 0 || world.y < 0 || world.x >= MAP_WIDTH || world.y >= MAP_HEIGHT) return;
   const cellX = Math.floor(world.x / CELL_SIZE);
   const cellY = Math.floor(world.y / CELL_SIZE);
-  placedPixels.set(`${cellX}:${cellY}`, pixelColor);
+  const key = `${cellX}:${cellY}`;
+  if (!placedPixels.has(key)) indexPlacedPixel(key);
+  placedPixels.set(key, pixelColor);
   try {
     localStorage.setItem(PIXEL_STORAGE_KEY, JSON.stringify(Object.fromEntries(placedPixels)));
   } catch {
@@ -294,11 +331,38 @@ function setPanel(panel) {
   settingsToggle.setAttribute('aria-label', panel === 'settings' ? 'Ayarları kapat' : 'Ayarları aç');
 }
 
+function setMenuOpen(open) {
+  utilityMenu.hidden = !open;
+  menuToggle.setAttribute('aria-expanded', String(open));
+  menuToggle.setAttribute('aria-label', open ? 'Menüyü kapat' : 'Menüyü aç');
+  menuToggle.title = open ? 'Menüyü kapat' : 'Menüyü aç';
+}
+
 paletteToggle.addEventListener('click', () => setPanel(openPanel === 'palette' ? null : 'palette'));
 chatToggle.addEventListener('click', () => setPanel(openPanel === 'chat' ? null : 'chat'));
-settingsToggle.addEventListener('click', () => setPanel(openPanel === 'settings' ? null : 'settings'));
+menuToggle.addEventListener('click', () => {
+  const shouldOpen = utilityMenu.hidden;
+  if (shouldOpen) setPanel(null);
+  setMenuOpen(shouldOpen);
+});
+settingsToggle.addEventListener('click', () => {
+  setMenuOpen(false);
+  setPanel(openPanel === 'settings' ? null : 'settings');
+});
+profileToggle.addEventListener('click', () => {
+  setMenuOpen(false);
+  setPanel(null);
+  announcement.textContent = 'Profil bölümü sonraki aşamada açılacak.';
+  menuToggle.focus();
+});
+statsToggle.addEventListener('click', () => {
+  setMenuOpen(false);
+  setPanel(null);
+  announcement.textContent = 'İstatistikler sonraki aşamada açılacak.';
+  menuToggle.focus();
+});
 chatClose.addEventListener('click', () => { setPanel(null); chatToggle.focus(); });
-settingsClose.addEventListener('click', () => { setPanel(null); settingsToggle.focus(); });
+settingsClose.addEventListener('click', () => { setPanel(null); setMenuOpen(false); menuToggle.focus(); });
 gridToggle.addEventListener('change', () => {
   gridEnabled = gridToggle.checked;
   announcement.textContent = `Izgara modu ${gridEnabled ? 'açıldı' : 'kapatıldı'}.`;
@@ -307,13 +371,19 @@ gridToggle.addEventListener('change', () => {
 
 document.addEventListener('pointerdown', (event) => {
   if (!(event.target instanceof Element)) return;
-  if (!event.target.closest('.map-actions, .palette-panel, .chat-panel, .settings-panel, .settings-button')) setPanel(null);
+  if (!event.target.closest('.utility-controls, .map-actions, .palette-panel, .chat-panel, .settings-panel')) {
+    setPanel(null);
+    setMenuOpen(false);
+  }
 });
 
 document.addEventListener('keydown', (event) => {
   if (event.key === 'Escape') {
     const trigger = openPanel === 'palette' ? paletteToggle : openPanel === 'chat' ? chatToggle : openPanel === 'settings' ? settingsToggle : null;
-    setPanel(null); trigger?.focus(); return;
+    setPanel(null);
+    setMenuOpen(false);
+    (trigger && !utilityMenu.hidden ? trigger : menuToggle)?.focus();
+    return;
   }
   if (event.ctrlKey || event.metaKey || event.altKey) return;
   const key = event.key.toLowerCase();

@@ -15,9 +15,22 @@
           alt="" draggable="false" />
       </div>
 
-      <button class="square-button settings-button" id="settingsToggle" type="button" aria-label="Ayarları aç" aria-expanded="false" aria-controls="settingsPanel" title="Ayarlar">
-        <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 8.5a3.5 3.5 0 1 0 0 7 3.5 3.5 0 0 0 0-7Zm8 3.5-1.7-.6a6.8 6.8 0 0 0-.5-1.2l.8-1.6-1.9-1.9-1.6.8a6.8 6.8 0 0 0-1.2-.5L13.3 5h-2.6l-.6 2a6.8 6.8 0 0 0-1.2.5l-1.6-.8-1.9 1.9.8 1.6a6.8 6.8 0 0 0-.5 1.2L4 12v2l1.7.6c.1.4.3.8.5 1.2l-.8 1.6 1.9 1.9 1.6-.8c.4.2.8.4 1.2.5l.6 2h2.6l.6-2c.4-.1.8-.3 1.2-.5l1.6.8 1.9-.8 1.9-1.9-.8-1.6c.2-.4.4-.8.5-1.2L20 14v-2Z" /></svg>
-      </button>
+      <div class="utility-controls">
+        <button class="square-button menu-toggle" id="menuToggle" type="button" aria-label="Menüyü aç" aria-expanded="false" aria-controls="utilityMenu" title="Menüyü aç">
+          <svg viewBox="0 0 24 24" aria-hidden="true"><path d="m6 9 6 6 6-6" /></svg>
+        </button>
+        <nav class="utility-menu" id="utilityMenu" aria-label="Hesap ve uygulama menüsü" hidden>
+          <button class="square-button menu-item" id="settingsToggle" type="button" aria-label="Ayarları aç" aria-expanded="false" aria-controls="settingsPanel" title="Ayarlar">
+            <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 8.5a3.5 3.5 0 1 0 0 7 3.5 3.5 0 0 0 0-7Zm8 3.5-1.7-.6a6.8 6.8 0 0 0-.5-1.2l.8-1.6-1.9-1.9-1.6.8a6.8 6.8 0 0 0-1.2-.5L13.3 5h-2.6l-.6 2a6.8 6.8 0 0 0-1.2.5l-1.6-.8-1.9 1.9.8 1.6a6.8 6.8 0 0 0-.5 1.2L4 12v2l1.7.6c.1.4.3.8.5 1.2l-.8 1.6 1.9 1.9 1.6-.8c.4.2.8.4 1.2.5l.6 2h2.6l.6-2c.4-.1.8-.3 1.2-.5l1.6.8 1.9-.8 1.9-1.9-.8-1.6c.2-.4.4-.8.5-1.2L20 14v-2Z" /></svg>
+          </button>
+          <button class="square-button menu-item" id="profileToggle" type="button" aria-label="Profili aç" title="Profil">
+            <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="8" r="3.5" /><path d="M5 20a7 7 0 0 1 14 0" /></svg>
+          </button>
+          <button class="square-button menu-item" id="statsToggle" type="button" aria-label="İstatistikleri aç" title="İstatistikler">
+            <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 19V10M12 19V5M19 19V8" /></svg>
+          </button>
+        </nav>
+      </div>
 
       <div class="map-info" aria-label="Harita bilgileri">
         <div class="online-counter" aria-label="Çevrimiçi kişi sayısı"><strong id="onlineCount">64</strong><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 12a4 4 0 1 0 0-8 4 4 0 0 0 0 8Zm-7 8a7 7 0 0 1 14 0" /></svg></div>
