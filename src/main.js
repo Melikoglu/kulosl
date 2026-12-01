@@ -10,9 +10,13 @@ const zoomOut = document.querySelector('#zoomOut');
 const fitMap = document.querySelector('#fitMap');
 const paletteToggle = document.querySelector('#paletteToggle');
 const chatToggle = document.querySelector('#chatToggle');
+const settingsToggle = document.querySelector('#settingsToggle');
 const palettePanel = document.querySelector('#palettePanel');
 const chatPanel = document.querySelector('#chatPanel');
+const settingsPanel = document.querySelector('#settingsPanel');
 const chatClose = document.querySelector('#chatClose');
+const settingsClose = document.querySelector('#settingsClose');
+const gridToggle = document.querySelector('#gridToggle');
 const colorButtons = [...document.querySelectorAll('.color-option')];
 const selectedColor = document.querySelector('#selectedColor');
 const announcement = document.querySelector('#colorAnnouncement');
@@ -33,6 +37,7 @@ let pixelColor = '#ffffff';
 let pixelRatio = 1;
 let lastDown = null;
 let moved = false;
+let gridEnabled = false;
 
 try {
   const storedPixels = JSON.parse(localStorage.getItem(PIXEL_STORAGE_KEY) || '{}');
@@ -76,11 +81,26 @@ function draw() {
     if (x + size < 0 || y + size < 0 || x > camera.width || y > camera.height) continue;
     context.fillStyle = color;
     context.fillRect(Math.floor(x), Math.floor(y), Math.max(1, Math.ceil(size)), Math.max(1, Math.ceil(size)));
-    if (size >= 7) {
-      context.strokeStyle = 'rgba(0, 0, 0, .18)';
-      context.lineWidth = 1;
-      context.strokeRect(Math.floor(x) + .5, Math.floor(y) + .5, Math.max(1, Math.ceil(size) - 1), Math.max(1, Math.ceil(size) - 1));
+  }
+
+  if (gridEnabled && camera.scale >= 2) {
+    const step = camera.scale >= 4 ? 1 : Math.ceil(4 / camera.scale);
+    const firstX = Math.max(0, Math.ceil(sourceX / step) * step);
+    const firstY = Math.max(0, Math.ceil(sourceY / step) * step);
+    context.beginPath();
+    context.strokeStyle = 'rgba(18, 31, 45, .22)';
+    context.lineWidth = 1;
+    for (let sourceGridX = firstX; sourceGridX <= sourceRight; sourceGridX += step) {
+      const x = Math.round(camera.x + sourceGridX * camera.scale) + .5;
+      context.moveTo(x, 0);
+      context.lineTo(x, camera.height);
     }
+    for (let sourceGridY = firstY; sourceGridY <= sourceBottom; sourceGridY += step) {
+      const y = Math.round(camera.y + sourceGridY * camera.scale) + .5;
+      context.moveTo(0, y);
+      context.lineTo(camera.width, y);
+    }
+    context.stroke();
   }
 
   zoomIn.disabled = camera.scale >= camera.maxScale * 0.9999;
@@ -241,15 +261,25 @@ function setPanel(panel) {
   openPanel = panel;
   palettePanel.hidden = panel !== 'palette';
   chatPanel.hidden = panel !== 'chat';
+  settingsPanel.hidden = panel !== 'settings';
   paletteToggle.setAttribute('aria-expanded', String(panel === 'palette'));
   chatToggle.setAttribute('aria-expanded', String(panel === 'chat'));
+  settingsToggle.setAttribute('aria-expanded', String(panel === 'settings'));
   paletteToggle.setAttribute('aria-label', panel === 'palette' ? 'Renk paletini kapat' : 'Renk paletini aç');
   chatToggle.setAttribute('aria-label', panel === 'chat' ? 'Sohbeti kapat' : 'Sohbeti aç');
+  settingsToggle.setAttribute('aria-label', panel === 'settings' ? 'Ayarları kapat' : 'Ayarları aç');
 }
 
 paletteToggle.addEventListener('click', () => setPanel(openPanel === 'palette' ? null : 'palette'));
 chatToggle.addEventListener('click', () => setPanel(openPanel === 'chat' ? null : 'chat'));
+settingsToggle.addEventListener('click', () => setPanel(openPanel === 'settings' ? null : 'settings'));
 chatClose.addEventListener('click', () => { setPanel(null); chatToggle.focus(); });
+settingsClose.addEventListener('click', () => { setPanel(null); settingsToggle.focus(); });
+gridToggle.addEventListener('change', () => {
+  gridEnabled = gridToggle.checked;
+  announcement.textContent = `Izgara modu ${gridEnabled ? 'açıldı' : 'kapatıldı'}.`;
+  render();
+});
 
 colorButtons.forEach((button) => {
   button.addEventListener('click', () => {
@@ -268,12 +298,12 @@ colorButtons.forEach((button) => {
 
 document.addEventListener('pointerdown', (event) => {
   if (!(event.target instanceof Element)) return;
-  if (!event.target.closest('.map-actions, .palette-panel, .chat-panel')) setPanel(null);
+  if (!event.target.closest('.map-actions, .palette-panel, .chat-panel, .settings-panel')) setPanel(null);
 });
 
 document.addEventListener('keydown', (event) => {
   if (event.key === 'Escape') {
-    const trigger = openPanel === 'palette' ? paletteToggle : openPanel === 'chat' ? chatToggle : null;
+    const trigger = openPanel === 'palette' ? paletteToggle : openPanel === 'chat' ? chatToggle : openPanel === 'settings' ? settingsToggle : null;
     setPanel(null); trigger?.focus(); return;
   }
   if (event.ctrlKey || event.metaKey || event.altKey) return;
