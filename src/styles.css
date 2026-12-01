@@ -233,6 +233,7 @@ body.dark-theme .setting-row strong, body.dark-theme .setting-row small, body.da
   font-size: 11px;
   font-weight: 600;
 }
+.chat-author .country-flag { flex: 0 0 auto; width: 15px; height: 10px; margin-right: 0; }
 .chat-author-copy { display: inline-flex; align-items: baseline; gap: 5px; }
 .chat-author-copy strong { color: #4775a1; font-size: 11px; font-weight: 600; }
 .chat-author-copy small { color: #a0a7ab; font-size: 8px; }
@@ -287,6 +288,7 @@ body.dark-theme .setting-row strong, body.dark-theme .setting-row small, body.da
 .profile-hero h2 { margin: 0 0 3px; color: #666; font-size: 19px; font-weight: 400; }
 .profile-hero > strong { color: #493f5b; font-size: 13px; font-weight: 500; }
 .profile-hero > small { color: #8c8a91; font-size: 10px; }
+.country-flag { display: inline-block; width: 16px; height: 11px; margin-right: 4px; object-fit: cover; vertical-align: -1px; }
 .profile-avatar-button { position: relative; width: 52px; height: 52px; margin-bottom: 2px; padding: 0; overflow: hidden; border: 1px solid #c7ccd0; border-radius: 50%; background: #edf1f3; color: #8e9daa; cursor: pointer; }
 .profile-avatar-button img { width: 100%; height: 100%; object-fit: cover; }
 .profile-avatar-button #profileAvatarFallback { font-size: 20px; }

@@ -5,7 +5,7 @@
     <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
     <meta name="theme-color" content="#cde4fa" />
     <meta name="description" content="Avrupa haritasını yakınlaştır, keşfet ve gerçek oyuncularla piksel yerleştir." />
-    <meta http-equiv="Content-Security-Policy" content="default-src 'self'; connect-src 'self' https://mapcanvas-zphiu3lr.manus.space https://*.manus.computer; img-src 'self' data:; style-src 'self' 'unsafe-inline'; script-src 'self';" />
+    <meta http-equiv="Content-Security-Policy" content="default-src 'self'; connect-src 'self' https://mapcanvas-zphiu3lr.manus.space https://*.manus.computer; img-src 'self' data: https://cdn.gs-os.com; style-src 'self' 'unsafe-inline'; script-src 'self';" />
     <title>MapCanvas</title>
   </head>
   <body>
@@ -76,7 +76,7 @@
             <button class="text-action" id="authModeToggle" type="button">Zaten hesabım var</button>
           </div>
           <div id="profileLoggedIn" hidden>
-            <div class="profile-hero"><button id="avatarUploadButton" class="profile-avatar profile-avatar-button" type="button" aria-label="Profil resmi seç"><img id="profileAvatarImage" alt="Profil resmi" hidden /><span id="profileAvatarFallback">●</span><span class="avatar-edit-mark">+</span></button><h2>Profil</h2><strong id="profileUserName">@oyuncu</strong><small id="profileUserCountry">Türkiye</small><small id="profileJoinedAt">Katılım: —</small><input id="avatarFileInput" type="file" accept="image/png,image/jpeg,image/webp,image/gif" hidden /></div>
+            <div class="profile-hero"><button id="avatarUploadButton" class="profile-avatar profile-avatar-button" type="button" aria-label="Profil resmi seç"><img id="profileAvatarImage" alt="Profil resmi" hidden /><span id="profileAvatarFallback">●</span><span class="avatar-edit-mark">+</span></button><h2>Profil</h2><strong id="profileUserName"><img class="country-flag" id="profileCountryFlag" alt="" hidden />@oyuncu</strong><small id="profileUserCountry">Türkiye</small><small id="profileJoinedAt">Katılım: —</small><input id="avatarFileInput" type="file" accept="image/png,image/jpeg,image/webp,image/gif" hidden /></div>
             <div class="profile-stats"><div><span>Ortak Pikseller</span><strong id="profilePixelCount">0</strong></div><div><span>Durum</span><strong id="profileLiveState">Canlı</strong></div></div>
             <p class="profile-live-note">Profil resmine dokunarak değiştirebilirsin.</p>
             <button class="panel-action" id="logoutButton" type="button">Çıkış yap</button>

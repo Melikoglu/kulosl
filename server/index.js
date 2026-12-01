@@ -333,11 +333,11 @@ async function handleApi(request, response, url) {
       ? [user.id, target.id, target.id, user.id, Number.isSafeInteger(after) ? after : 0]
       : [user.id, target.id, target.id, user.id];
     const sql = after > 0
-      ? `SELECT m.id, m.body, m.created_at AS createdAt, u.username, u.avatar_data AS avatar
+      ? `SELECT m.id, m.body, m.created_at AS createdAt, u.username, u.country, u.avatar_data AS avatar
          FROM direct_messages m JOIN users u ON u.id = m.sender_id
          WHERE ((m.sender_id = ? AND m.recipient_id = ?) OR (m.sender_id = ? AND m.recipient_id = ?)) AND m.id > ?
          ORDER BY m.id ASC LIMIT 80`
-      : `SELECT m.id, m.body, m.created_at AS createdAt, u.username, u.avatar_data AS avatar
+      : `SELECT m.id, m.body, m.created_at AS createdAt, u.username, u.country, u.avatar_data AS avatar
          FROM direct_messages m JOIN users u ON u.id = m.sender_id
          WHERE (m.sender_id = ? AND m.recipient_id = ?) OR (m.sender_id = ? AND m.recipient_id = ?)
          ORDER BY m.id DESC LIMIT 80`;
@@ -345,7 +345,7 @@ async function handleApi(request, response, url) {
     if (after === 0) rows.reverse();
     sendJson(response, 200, {
       target: { id: Number(target.id), username: target.username, country: target.country, avatar: target.avatar_data || null },
-      messages: rows.map((message) => ({ id: Number(message.id), body: message.body, username: message.username, avatar: message.avatar || null, createdAt: serializeDate(message.createdAt) })),
+      messages: rows.map((message) => ({ id: Number(message.id), body: message.body, username: message.username, country: message.country, avatar: message.avatar || null, createdAt: serializeDate(message.createdAt) })),
     });
     return;
   }
@@ -359,7 +359,7 @@ async function handleApi(request, response, url) {
     const [recent] = await database().execute('SELECT created_at FROM chat_messages WHERE user_id = ? ORDER BY id DESC LIMIT 1', [user.id]);
     if (recent[0] && Date.now() - new Date(recent[0].created_at).getTime() < 900) return sendError(response, 429, 'Çok hızlı mesaj gönderiyorsun.', 'message_rate_limited');
     const [result] = await database().execute('INSERT INTO chat_messages (user_id, body) VALUES (?, ?)', [user.id, message]);
-    sendJson(response, 201, { message: { id: Number(result.insertId), body: message, username: user.username, createdAt: new Date().toISOString() } });
+    sendJson(response, 201, { message: { id: Number(result.insertId), body: message, username: user.username, country: user.country, createdAt: new Date().toISOString() } });
     return;
   }
 
@@ -376,7 +376,7 @@ async function handleApi(request, response, url) {
     const [recent] = await database().execute('SELECT created_at FROM direct_messages WHERE sender_id = ? ORDER BY id DESC LIMIT 1', [user.id]);
     if (recent[0] && Date.now() - new Date(recent[0].created_at).getTime() < 700) return sendError(response, 429, 'Çok hızlı mesaj gönderiyorsun.', 'message_rate_limited');
     const [result] = await database().execute('INSERT INTO direct_messages (sender_id, recipient_id, body) VALUES (?, ?, ?)', [user.id, targetRows[0].id, message]);
-    sendJson(response, 201, { message: { id: Number(result.insertId), body: message, username: user.username, avatar: user.avatar_data || null, createdAt: new Date().toISOString() } });
+    sendJson(response, 201, { message: { id: Number(result.insertId), body: message, username: user.username, country: user.country, avatar: user.avatar_data || null, createdAt: new Date().toISOString() } });
     return;
   }
 

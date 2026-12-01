@@ -72,6 +72,7 @@ const profileLoggedOut = document.querySelector('#profileLoggedOut');
 const profileLoggedIn = document.querySelector('#profileLoggedIn');
 const profileUserName = document.querySelector('#profileUserName');
 const profileUserCountry = document.querySelector('#profileUserCountry');
+const profileCountryFlag = document.querySelector('#profileCountryFlag');
 const profileForm = document.querySelector('#profileForm');
 const authUsername = document.querySelector('#authUsername');
 const authPassword = document.querySelector('#authPassword');
@@ -536,7 +537,7 @@ function renderProfile() {
   profileLoggedOut.hidden = Boolean(currentUser);
   profileLoggedIn.hidden = !currentUser;
   if (currentUser) {
-    profileUserName.textContent = `@${currentUser.username}`;
+    profileUserName.innerHTML = `${countryFlagMarkup(currentUser.country)}@${currentUser.username}`;
     profileUserCountry.textContent = currentUser.country;
     profileJoinedAt.textContent = `Katılım: ${new Intl.DateTimeFormat('tr-TR', { dateStyle: 'medium' }).format(new Date(currentUser.createdAt))}`;
     profilePixelCount.textContent = String(placedPixels.size);
@@ -608,6 +609,10 @@ async function loadRemotePixels(initial = false) {
   }
 }
 
+function countryFlagMarkup(country) {
+  return country === 'Türkiye' ? '<img class="country-flag" src="https://cdn.gs-os.com/cf/tr.gif" alt="Türkiye" />' : '';
+}
+
 function avatarMarkup(avatar, username) {
   return avatar
     ? `<img class="chat-avatar" src="${avatar}" alt="" />`
@@ -627,7 +632,7 @@ function appendChatMessages(messages) {
     author.type = 'button';
     author.className = 'chat-author';
     author.dataset.chatUser = message.username;
-    author.innerHTML = `${avatarMarkup(message.avatar, message.username)}<span class="chat-author-copy"><strong>@${message.username}</strong><small>${new Date(message.createdAt).toLocaleTimeString('tr-TR', { hour: '2-digit', minute: '2-digit' })}</small></span>`;
+    author.innerHTML = `${avatarMarkup(message.avatar, message.username)}${countryFlagMarkup(message.country)}<span class="chat-author-copy"><strong>@${message.username}</strong><small>${new Date(message.createdAt).toLocaleTimeString('tr-TR', { hour: '2-digit', minute: '2-digit' })}</small></span>`;
     const text = document.createElement('p');
     text.textContent = message.body;
     item.append(author, text);
@@ -651,7 +656,7 @@ function appendDirectMessages(messages) {
     item.dataset.dmId = message.id;
     const author = document.createElement('div');
     author.className = 'chat-author';
-    author.innerHTML = `${avatarMarkup(message.avatar, message.username)}<span class="chat-author-copy"><strong>@${message.username}</strong><small>${new Date(message.createdAt).toLocaleTimeString('tr-TR', { hour: '2-digit', minute: '2-digit' })}</small></span>`;
+    author.innerHTML = `${avatarMarkup(message.avatar, message.username)}${countryFlagMarkup(message.country)}<span class="chat-author-copy"><strong>@${message.username}</strong><small>${new Date(message.createdAt).toLocaleTimeString('tr-TR', { hour: '2-digit', minute: '2-digit' })}</small></span>`;
     const text = document.createElement('p');
     text.textContent = message.body;
     item.append(author, text);
@@ -925,7 +930,12 @@ function enqueuePaintPoint(point) {
   lastPaintKey = key;
   const color = templateColorAt(cellX, cellY);
   if (!color) return;
-  paintQueue.push({ point, key, color });
+  const previousColor = placedPixels.get(key);
+  setPlacedPixel(cellX, cellY, color);
+  localStorage.setItem(PIXEL_STORAGE_KEY, JSON.stringify(Object.fromEntries(placedPixels)));
+  playPixelSound();
+  render();
+  paintQueue.push({ point, key, color, previousColor });
   void processPaintQueue();
 }
 
@@ -939,7 +949,7 @@ async function processPaintQueue() {
   paintInFlight = true;
   const item = paintQueue.shift();
   try {
-    await placePixel(item.point, item.color);
+    await placePixel(item.point, item.color, item);
   } finally {
     paintInFlight = false;
     if (paintQueue.length && currentCooldown() >= 4) void processPaintQueue();
@@ -947,7 +957,7 @@ async function processPaintQueue() {
   }
 }
 
-async function placePixel(point, colorOverride = pixelColor) {
+async function placePixel(point, colorOverride = pixelColor, optimisticState = null) {
   const world = camera.toWorld(point.x, point.y);
   if (world.x < 0 || world.y < 0 || world.x >= MAP_WIDTH || world.y >= MAP_HEIGHT) return;
   if (!currentUser) {
@@ -959,16 +969,16 @@ async function placePixel(point, colorOverride = pixelColor) {
   const cellY = Math.floor(world.y / CELL_SIZE);
   const key = `${cellX}:${cellY}`;
   const color = colorOverride;
-  const previousColor = placedPixels.get(key);
+  const previousColor = optimisticState ? optimisticState.previousColor : placedPixels.get(key);
   const requestId = ++latestPixelRequest;
 
-  // Render and play immediately. The network write continues in the background,
-  // so a slow wake-up or database response does not make the map feel frozen.
-  setPlacedPixel(cellX, cellY, color);
-  localStorage.setItem(PIXEL_STORAGE_KEY, JSON.stringify(Object.fromEntries(placedPixels)));
-  playPixelSound();
-  announcement.textContent = `Piksel yerleştiriliyor. Koordinat ${cellX}, ${cellY}.`;
-  render();
+  if (!optimisticState) {
+    setPlacedPixel(cellX, cellY, color);
+    localStorage.setItem(PIXEL_STORAGE_KEY, JSON.stringify(Object.fromEntries(placedPixels)));
+    playPixelSound();
+    announcement.textContent = `Piksel yerleştiriliyor. Koordinat ${cellX}, ${cellY}.`;
+    render();
+  }
 
   try {
     const response = await placeRemotePixel(cellX, cellY, color);
@@ -1009,8 +1019,7 @@ function updatePencilButton() {
 
 function toggleTemplatePaintMode() {
   if (!templateImage) {
-    announcement.textContent = 'Şablon kalemi için önce Şablon bölümünden resim seç.';
-    setPanel('template');
+    announcement.textContent = 'Şablon kalemi için önce Şablon düğmesinden resim seç.';
     return;
   }
   templatePaintMode = !templatePaintMode;
