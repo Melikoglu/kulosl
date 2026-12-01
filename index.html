@@ -37,7 +37,7 @@
 
       <div class="map-info" aria-label="Harita bilgileri">
         <div class="online-counter" aria-label="Çevrimiçi kişi sayısı"><strong id="onlineCount">0</strong><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 12a4 4 0 1 0 0-8 4 4 0 0 0 0 8Zm-7 8a7 7 0 0 1 14 0" /></svg><span id="connectionStatus">giriş gerekli</span></div>
-        <div class="coordinate-readout" id="coordinateReadout" aria-live="polite">(0, 0)</div>
+        <button class="coordinate-readout" id="coordinateReadout" type="button" aria-label="Koordinatı kopyala" title="Koordinatı kopyala">(0, 0)</button>
       </div>
 
       <nav class="zoom-controls" aria-label="Harita yakınlaştırma kontrolleri">
@@ -47,6 +47,7 @@
       </nav>
 
       <div class="map-actions" aria-label="Harita araçları">
+        <button class="square-button pencil-toggle" id="pencilToggle" type="button" aria-label="Kalem modunu aç" aria-pressed="false" title="Kalem modu"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="m4 20 4.5-1 10.8-10.8a2.1 2.1 0 0 0-3-3L5.5 16 4 20Zm11.2-13.2 3 3" /></svg></button>
         <button class="square-button" id="chatToggle" type="button" aria-label="Sohbeti aç" aria-expanded="false" aria-controls="chatPanel" title="Sohbet"><svg viewBox="0 0 24 24" aria-hidden="true" class="chat-icon"><path d="M3 4h15v11H8l-5 4V4Zm17 4h2v14l-5-4h-5v-2h8V8Z" /></svg></button>
         <button class="square-button palette-toggle" id="paletteToggle" type="button" aria-label="Renk paletini aç" aria-expanded="false" aria-controls="palettePanel" title="Renk paleti"><svg viewBox="0 0 24 24" aria-hidden="true" class="palette-icon"><path d="M12 3a9 9 0 1 0 0 18h1.2a2.7 2.7 0 0 0 1.9-4.6.9.9 0 0 1 .6-1.5H17a4 4 0 0 0 4-4c0-4.4-4-7.9-9-7.9Z" /><circle cx="7.5" cy="10" r="1" /><circle cx="10" cy="6.8" r="1" /><circle cx="14" cy="6.8" r="1" /><circle cx="17" cy="9.5" r="1" /></svg><span class="selected-color" id="selectedColor" aria-hidden="true"></span></button>
       </div>
@@ -86,8 +87,20 @@
 
       <section class="settings-panel" id="settingsPanel" aria-labelledby="settingsTitle" hidden>
         <header class="panel-header"><h1 id="settingsTitle">Ayarlar</h1><button id="settingsClose" type="button" class="close-button" aria-label="Ayarları kapat"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="m6 6 12 12M6 18 18 6" /></svg></button></header>
-        <label class="setting-row" for="gridToggle"><span><strong>Izgara modu</strong><small>Yakınlaştırınca piksel çizgilerini göster</small></span><input id="gridToggle" type="checkbox" /><span class="toggle-track" aria-hidden="true"><span class="toggle-thumb"></span></span></label>
-        <label class="setting-row" for="activityToggle"><span><strong>Piksel aktifliğini göster</strong><small>Yeni pikselin çevresinde kırmızı uyarı dairesi göster</small></span><input id="activityToggle" type="checkbox" checked /><span class="toggle-track" aria-hidden="true"><span class="toggle-thumb"></span></span></label>
+        <label class="setting-row" for="gridToggle"><span><strong>Beyaz ızgara</strong><small>Yakınlaştırınca piksel çizgilerini göster</small></span><input id="gridToggle" type="checkbox" /><span class="toggle-track" aria-hidden="true"><span class="toggle-thumb"></span></span></label>
+        <label class="setting-row" for="chatNotificationToggle"><span><strong>Sohbet bildirimleri</strong><small>Yeni mesajlarda sesli uyarı ver</small></span><input id="chatNotificationToggle" type="checkbox" checked /><span class="toggle-track" aria-hidden="true"><span class="toggle-thumb"></span></span></label>
+        <label class="setting-row" for="soundToggle"><span><strong>Oyun sesleri</strong><small>Piksel ve hazır seslerini aç/kapat</small></span><input id="soundToggle" type="checkbox" checked /><span class="toggle-track" aria-hidden="true"><span class="toggle-thumb"></span></span></label>
+        <label class="setting-row" for="darkThemeToggle"><span><strong>Siyah tema</strong><small>Panelleri koyu görünüme geçir</small></span><input id="darkThemeToggle" type="checkbox" /><span class="toggle-track" aria-hidden="true"><span class="toggle-thumb"></span></span></label>
+      </section>
+      <section class="template-panel" id="templatePanel" aria-labelledby="templateTitle" hidden>
+        <header class="panel-header"><h1 id="templateTitle">Şablon</h1><button id="templateClose" type="button" class="close-button" aria-label="Şablonu kapat"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="m6 6 12 12M6 18 18 6" /></svg></button></header>
+        <div class="template-body">
+          <label class="template-file">Resim seç<input id="templateFile" type="file" accept="image/png,image/jpeg,image/webp" /></label>
+          <div class="template-coordinates"><label>X<input id="templateX" type="number" min="0" max="6399" value="0" /></label><label>Y<input id="templateY" type="number" min="0" max="5472" value="0" /></label></div>
+          <label class="template-opacity">Opaklık <output id="templateOpacityValue">50%</output><input id="templateOpacity" type="range" min="5" max="100" value="50" /></label>
+          <div class="template-actions"><button class="panel-action" id="templateApply" type="button">Uygula</button><button class="panel-action" id="templateClear" type="button">Temizle</button></div>
+          <p class="panel-status" id="templateStatus">Resim seç, koordinatını gir ve uygula.</p>
+        </div>
       </section>
       <section class="stats-panel" id="statsPanel" aria-labelledby="statsTitle" hidden>
         <header class="panel-header"><h1 id="statsTitle">İstatistikler</h1><button id="statsClose" type="button" class="close-button" aria-label="İstatistikleri kapat"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="m6 6 12 12M6 18 18 6" /></svg></button></header>

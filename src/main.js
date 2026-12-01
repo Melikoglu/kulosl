@@ -34,6 +34,7 @@ const statsToggle = document.querySelector('#statsToggle');
 const helpToggle = document.querySelector('#helpToggle');
 const templateToggle = document.querySelector('#templateToggle');
 const downloadToggle = document.querySelector('#downloadToggle');
+const pencilToggle = document.querySelector('#pencilToggle');
 const palettePanel = document.querySelector('#palettePanel');
 const chatPanel = document.querySelector('#chatPanel');
 const profilePanel = document.querySelector('#profilePanel');
@@ -44,7 +45,19 @@ const profileClose = document.querySelector('#profileClose');
 const settingsClose = document.querySelector('#settingsClose');
 const statsClose = document.querySelector('#statsClose');
 const gridToggle = document.querySelector('#gridToggle');
-const activityToggle = document.querySelector('#activityToggle');
+const chatNotificationToggle = document.querySelector('#chatNotificationToggle');
+const soundToggle = document.querySelector('#soundToggle');
+const darkThemeToggle = document.querySelector('#darkThemeToggle');
+const templatePanel = document.querySelector('#templatePanel');
+const templateClose = document.querySelector('#templateClose');
+const templateFile = document.querySelector('#templateFile');
+const templateX = document.querySelector('#templateX');
+const templateY = document.querySelector('#templateY');
+const templateOpacity = document.querySelector('#templateOpacity');
+const templateOpacityValue = document.querySelector('#templateOpacityValue');
+const templateApply = document.querySelector('#templateApply');
+const templateClear = document.querySelector('#templateClear');
+const templateStatus = document.querySelector('#templateStatus');
 const colorOptions = document.querySelector('#colorOptions');
 const coordinateReadout = document.querySelector('#coordinateReadout');
 const selectedColor = document.querySelector('#selectedColor');
@@ -102,7 +115,7 @@ const CELL_SIZE = 1;
 const PIXEL_STORAGE_KEY = 'mapcanvas:placed-pixels:v2';
 const CAMERA_STORAGE_KEY = 'mapcanvas:camera:v1';
 const CHAT_SCROLL_KEY = 'mapcanvas:chat-scroll:v1';
-const ACTIVITY_STORAGE_KEY = 'mapcanvas:pixel-activity:v1';
+const SETTINGS_STORAGE_KEY = 'mapcanvas:settings:v1';
 const MAX_DPR = 1.5;
 const PIXEL_BUCKET_SIZE = 64;
 const MAX_ENERGY = 60;
@@ -129,7 +142,19 @@ let statsPeriod = 'day';
 let statsRequestInFlight = false;
 let chatRestorePending = false;
 let cameraSaveTimer = 0;
-const activityAlerts = new Map();
+let pencilMode = false;
+let templatePaintMode = false;
+let pencilPressTimer = 0;
+let pencilLongPress = false;
+let lastPaintKey = '';
+let paintQueue = [];
+let paintInFlight = false;
+let templateImage = null;
+let templateSampler = null;
+let templateState = { x: 0, y: 0, opacity: 0.5 };
+let chatNotificationEnabled = true;
+let soundEnabled = true;
+let darkThemeEnabled = false;
 let cooldownSeconds = MAX_ENERGY;
 let cooldownUpdatedAt = performance.now();
 let readySoundPlayed = true;
@@ -173,6 +198,46 @@ function buildPalette() {
       aria-pressed="${index === 0}" title="Renk ${index + 1}"></button>
   `).join('');
   colorButtons = [...colorOptions.querySelectorAll('.color-option')];
+}
+
+function nearestPaletteColor(red, green, blue) {
+  let best = PALETTE[0];
+  let bestDistance = Infinity;
+  PALETTE.forEach((color) => {
+    const value = Number.parseInt(color.slice(1), 16);
+    const dr = red - ((value >> 16) & 255);
+    const dg = green - ((value >> 8) & 255);
+    const db = blue - (value & 255);
+    const distance = dr * dr + dg * dg + db * db;
+    if (distance < bestDistance) { bestDistance = distance; best = color; }
+  });
+  return best;
+}
+
+function templateColorAt(cellX, cellY) {
+  if (!templatePaintMode || !templateImage?.complete || !templateImage.naturalWidth) return pixelColor;
+  const imageX = cellX - templateState.x;
+  const imageY = cellY - templateState.y;
+  if (imageX < 0 || imageY < 0 || imageX >= templateImage.naturalWidth || imageY >= templateImage.naturalHeight) return null;
+  if (!templateSampler) return null;
+  const [red, green, blue, alpha] = templateSampler.getImageData(imageX, imageY, 1, 1).data;
+  return alpha < 20 ? null : nearestPaletteColor(red, green, blue);
+}
+
+function saveSettings() {
+  try {
+    localStorage.setItem(SETTINGS_STORAGE_KEY, JSON.stringify({
+      grid: gridEnabled,
+      chatNotifications: chatNotificationEnabled,
+      sound: soundEnabled,
+      darkTheme: darkThemeEnabled,
+    }));
+  } catch { /* Storage is optional. */ }
+}
+
+function setTheme(enabled) {
+  darkThemeEnabled = enabled;
+  document.body.classList.toggle('dark-theme', enabled);
 }
 
 function bucketKey(cellX, cellY) {
@@ -241,6 +306,18 @@ function draw() {
       sourceWidth * camera.scale, sourceHeight * camera.scale);
   }
 
+  if (templateImage?.complete && templateImage.naturalWidth) {
+    context.save();
+    context.globalAlpha = templateState.opacity;
+    context.imageSmoothingEnabled = false;
+    context.drawImage(templateImage,
+      camera.x + templateState.x * camera.scale,
+      camera.y + templateState.y * camera.scale,
+      templateImage.naturalWidth * camera.scale,
+      templateImage.naturalHeight * camera.scale);
+    context.restore();
+  }
+
   const firstBucketX = Math.max(0, Math.floor(sourceX / PIXEL_BUCKET_SIZE));
   const firstBucketY = Math.max(0, Math.floor(sourceY / PIXEL_BUCKET_SIZE));
   const lastBucketX = Math.floor(Math.max(sourceX, sourceRight - 1) / PIXEL_BUCKET_SIZE);
@@ -260,35 +337,12 @@ function draw() {
     }
   }
 
-  if (activityToggle.checked) {
-    const now = performance.now();
-    context.save();
-    context.strokeStyle = '#e31b23';
-    context.lineWidth = Math.max(1.5, Math.min(3, camera.scale * .12));
-    for (const [key, expiresAt] of activityAlerts) {
-      if (expiresAt <= now) {
-        activityAlerts.delete(key);
-        continue;
-      }
-      const [cellX, cellY] = key.split(':').map(Number);
-      const x = camera.x + (cellX + .5) * camera.scale;
-      const y = camera.y + (cellY + .5) * camera.scale;
-      const radius = Math.max(5, Math.min(22, camera.scale * 3.5));
-      if (x + radius < 0 || y + radius < 0 || x - radius > camera.width || y - radius > camera.height) continue;
-      context.beginPath();
-      context.arc(x, y, radius, 0, Math.PI * 2);
-      context.stroke();
-    }
-    context.restore();
-    if (activityAlerts.size) window.setTimeout(render, 180);
-  }
-
   if (gridEnabled && camera.scale >= 2) {
     const step = camera.scale >= 4 ? 1 : Math.ceil(4 / camera.scale);
     const firstX = Math.max(0, Math.ceil(sourceX / step) * step);
     const firstY = Math.max(0, Math.ceil(sourceY / step) * step);
     context.beginPath();
-    context.strokeStyle = 'rgba(18, 31, 45, .22)';
+    context.strokeStyle = 'rgba(255, 255, 255, .72)';
     context.lineWidth = 1;
     for (let sourceGridX = firstX; sourceGridX <= sourceRight; sourceGridX += step) {
       const x = Math.round(camera.x + sourceGridX * camera.scale) + .5;
@@ -394,15 +448,24 @@ function tone(frequency, duration, offset = 0, type = 'square') {
 }
 
 function playPixelSound() {
+  if (!soundEnabled) return;
   prepareAudio();
   tone(560, 0.055, 0, 'square');
   tone(760, 0.07, 0.045, 'square');
 }
 
 function playReadySound() {
+  if (!soundEnabled) return;
   prepareAudio();
   tone(660, 0.08, 0, 'triangle');
   tone(880, 0.12, 0.09, 'triangle');
+}
+
+function playChatNotification() {
+  if (!chatNotificationEnabled || !soundEnabled || document.visibilityState === 'visible') return;
+  prepareAudio();
+  tone(740, 0.06, 0, 'sine');
+  tone(980, 0.08, 0.07, 'sine');
 }
 
 function currentCooldown() {
@@ -536,7 +599,6 @@ async function loadRemotePixels(initial = false) {
     if (initial) clearPlacedPixels();
     payload.pixels.forEach((pixel) => {
       setPlacedPixel(pixel.x, pixel.y, pixel.color);
-      if (!initial) activityAlerts.set(`${pixel.x}:${pixel.y}`, performance.now() + 5000);
     });
     lastPixelSync = payload.latestUpdatedAt || lastPixelSync;
     localStorage.setItem(PIXEL_STORAGE_KEY, JSON.stringify(Object.fromEntries(placedPixels)));
@@ -554,6 +616,7 @@ function avatarMarkup(avatar, username) {
 
 function appendChatMessages(messages) {
   if (!messages.length) return;
+  const hasIncoming = messages.some((message) => message.username !== currentUser?.username);
   const fragment = document.createDocumentFragment();
   messages.forEach((message) => {
     if (document.querySelector(`[data-chat-id="${message.id}"]`)) return;
@@ -574,10 +637,12 @@ function appendChatMessages(messages) {
   chatMessages.append(fragment);
   while (chatMessages.children.length > 80) chatMessages.firstElementChild.remove();
   restoreChatScroll();
+  if (hasIncoming) playChatNotification();
 }
 
 function appendDirectMessages(messages) {
   if (!messages.length) return;
+  const hasIncoming = messages.some((message) => message.username !== currentUser?.username);
   const fragment = document.createDocumentFragment();
   messages.forEach((message) => {
     if (document.querySelector(`[data-dm-id="${message.id}"]`)) return;
@@ -596,6 +661,7 @@ function appendDirectMessages(messages) {
   chatMessages.append(fragment);
   while (chatMessages.children.length > 80) chatMessages.firstElementChild.remove();
   restoreChatScroll();
+  if (hasIncoming) playChatNotification();
 }
 
 async function syncChat() {
@@ -813,7 +879,11 @@ viewport.addEventListener('pointerdown', (event) => {
   lastDown = { point, pointerId: event.pointerId };
   moved = false;
   viewport.setPointerCapture(event.pointerId);
-  startGesture();
+  if (pencilMode) {
+    gesture = null;
+    lastPaintKey = '';
+    enqueuePaintPoint(point);
+  } else startGesture();
 });
 
 viewport.addEventListener('pointermove', (event) => {
@@ -822,6 +892,11 @@ viewport.addEventListener('pointermove', (event) => {
   pointers.set(event.pointerId, point);
   updateCoordinates(point);
   if (lastDown && Math.hypot(point.x - lastDown.point.x, point.y - lastDown.point.y) > 5) moved = true;
+  if (pencilMode) {
+    enqueuePaintPoint(point);
+    render();
+    return;
+  }
   if (gesture?.type === 'pinch' && pointers.size >= 2) {
     const metrics = pinchMetrics();
     camera.scale = Math.min(camera.maxScale, Math.max(camera.minScale, gesture.scale * metrics.distance / gesture.distance));
@@ -835,7 +910,44 @@ viewport.addEventListener('pointermove', (event) => {
   render();
 });
 
-async function placePixel(point) {
+function enqueuePaintPoint(point) {
+  if (!currentUser) {
+    announcement.textContent = 'Kalem kullanmak için profilinden kayıt ol veya giriş yap.';
+    setPanel('profile');
+    return;
+  }
+  const world = camera.toWorld(point.x, point.y);
+  if (world.x < 0 || world.y < 0 || world.x >= MAP_WIDTH || world.y >= MAP_HEIGHT) return;
+  const cellX = Math.floor(world.x / CELL_SIZE);
+  const cellY = Math.floor(world.y / CELL_SIZE);
+  const key = `${cellX}:${cellY}`;
+  if (key === lastPaintKey || paintQueue.some((item) => item.key === key)) return;
+  lastPaintKey = key;
+  const color = templateColorAt(cellX, cellY);
+  if (!color) return;
+  paintQueue.push({ point, key, color });
+  void processPaintQueue();
+}
+
+async function processPaintQueue() {
+  if (paintInFlight || !paintQueue.length) return;
+  if (currentCooldown() < 4) {
+    paintQueue = [];
+    announcement.textContent = 'Piksel süren dolana kadar bekle.';
+    return;
+  }
+  paintInFlight = true;
+  const item = paintQueue.shift();
+  try {
+    await placePixel(item.point, item.color);
+  } finally {
+    paintInFlight = false;
+    if (paintQueue.length && currentCooldown() >= 4) void processPaintQueue();
+    else if (paintQueue.length) paintQueue = [];
+  }
+}
+
+async function placePixel(point, colorOverride = pixelColor) {
   const world = camera.toWorld(point.x, point.y);
   if (world.x < 0 || world.y < 0 || world.x >= MAP_WIDTH || world.y >= MAP_HEIGHT) return;
   if (!currentUser) {
@@ -846,26 +958,26 @@ async function placePixel(point) {
   const cellX = Math.floor(world.x / CELL_SIZE);
   const cellY = Math.floor(world.y / CELL_SIZE);
   const key = `${cellX}:${cellY}`;
+  const color = colorOverride;
   const previousColor = placedPixels.get(key);
   const requestId = ++latestPixelRequest;
 
   // Render and play immediately. The network write continues in the background,
   // so a slow wake-up or database response does not make the map feel frozen.
-  setPlacedPixel(cellX, cellY, pixelColor);
-  activityAlerts.set(key, performance.now() + 5000);
+  setPlacedPixel(cellX, cellY, color);
   localStorage.setItem(PIXEL_STORAGE_KEY, JSON.stringify(Object.fromEntries(placedPixels)));
   playPixelSound();
   announcement.textContent = `Piksel yerleştiriliyor. Koordinat ${cellX}, ${cellY}.`;
   render();
 
   try {
-    const response = await placeRemotePixel(cellX, cellY, pixelColor);
+    const response = await placeRemotePixel(cellX, cellY, color);
     lastPixelSync = response.pixel.updatedAt;
     if (requestId === latestPixelRequest) setCooldown(response.energy);
     announcement.textContent = `Piksel yerleştirildi. Koordinat ${cellX}, ${cellY}.`;
   } catch (error) {
     if (requestId === latestPixelRequest && typeof error.energy === 'number') setCooldown(error.energy);
-    if (placedPixels.get(key) === pixelColor) {
+    if (placedPixels.get(key) === color) {
       if (previousColor) setPlacedPixel(cellX, cellY, previousColor);
       else removePlacedPixel(cellX, cellY);
       localStorage.setItem(PIXEL_STORAGE_KEY, JSON.stringify(Object.fromEntries(placedPixels)));
@@ -882,10 +994,94 @@ function releasePointer(event, shouldPlace) {
   const isTap = shouldPlace && pointers.size === 1 && lastDown?.pointerId === event.pointerId && !moved;
   pointers.delete(event.pointerId);
   if (viewport.hasPointerCapture(event.pointerId)) viewport.releasePointerCapture(event.pointerId);
-  if (!pointers.size && isTap) void placePixel(point);
+  if (!pointers.size && isTap && !pencilMode) void placePixel(point);
   startGesture();
   render();
 }
+
+function updatePencilButton() {
+  pencilToggle.classList.toggle('is-template-mode', templatePaintMode);
+  pencilToggle.classList.toggle('is-active', pencilMode);
+  pencilToggle.setAttribute('aria-pressed', String(pencilMode));
+  pencilToggle.setAttribute('aria-label', pencilMode ? (templatePaintMode ? 'Şablon kalemini kapat' : 'Kalem modunu kapat') : 'Kalem modunu aç');
+  pencilToggle.title = templatePaintMode ? 'Şablon kalemi · basılı tut: normal kaleme dön' : 'Kalem modu';
+}
+
+function toggleTemplatePaintMode() {
+  if (!templateImage) {
+    announcement.textContent = 'Şablon kalemi için önce Şablon bölümünden resim seç.';
+    setPanel('template');
+    return;
+  }
+  templatePaintMode = !templatePaintMode;
+  pencilMode = true;
+  updatePencilButton();
+  announcement.textContent = templatePaintMode ? 'Şablon kalemi açık. Yalnızca şablon renkleri boyanır.' : 'Normal kalem modu açık.';
+}
+
+pencilToggle.addEventListener('pointerdown', (event) => {
+  event.preventDefault();
+  pencilLongPress = false;
+  window.clearTimeout(pencilPressTimer);
+  pencilPressTimer = window.setTimeout(() => {
+    pencilLongPress = true;
+    toggleTemplatePaintMode();
+  }, 650);
+});
+pencilToggle.addEventListener('pointerup', (event) => {
+  event.preventDefault();
+  window.clearTimeout(pencilPressTimer);
+  if (!pencilLongPress) {
+    pencilMode = !pencilMode;
+    if (!pencilMode) templatePaintMode = false;
+    updatePencilButton();
+    announcement.textContent = pencilMode ? 'Kalem modu açık. Parmağını sürükleyerek boya.' : 'Kalem modu kapalı.';
+  }
+});
+pencilToggle.addEventListener('pointercancel', () => window.clearTimeout(pencilPressTimer));
+
+templateFile.addEventListener('change', () => {
+  const file = templateFile.files?.[0];
+  if (!file) return;
+  const reader = new FileReader();
+  reader.addEventListener('load', () => {
+    const image = new Image();
+    image.addEventListener('load', () => {
+      templateImage = image;
+      const sampler = document.createElement('canvas');
+      sampler.width = image.naturalWidth;
+      sampler.height = image.naturalHeight;
+      const samplerContext = sampler.getContext('2d', { willReadFrequently: true });
+      samplerContext.drawImage(image, 0, 0);
+      templateSampler = samplerContext;
+      templateStatus.textContent = `${image.naturalWidth} × ${image.naturalHeight} resim hazır.`;
+      render();
+    });
+    image.src = String(reader.result);
+  });
+  reader.readAsDataURL(file);
+});
+templateOpacity.addEventListener('input', () => {
+  templateOpacityValue.textContent = `${templateOpacity.value}%`;
+  templateState.opacity = Number(templateOpacity.value) / 100;
+  render();
+});
+templateApply.addEventListener('click', () => {
+  templateState.x = Math.max(0, Number(templateX.value) || 0);
+  templateState.y = Math.max(0, Number(templateY.value) || 0);
+  templateState.opacity = Number(templateOpacity.value) / 100;
+  templateStatus.textContent = templateImage ? 'Şablon haritaya uygulandı.' : 'Önce bir resim seçmelisin.';
+  render();
+});
+templateClear.addEventListener('click', () => {
+  templateImage = null;
+  templateSampler = null;
+  templateFile.value = '';
+  templateStatus.textContent = 'Şablon kaldırıldı.';
+  templatePaintMode = false;
+  updatePencilButton();
+  render();
+});
 
 viewport.addEventListener('pointerup', (event) => releasePointer(event, true));
 viewport.addEventListener('pointercancel', (event) => releasePointer(event, false));
@@ -904,6 +1100,7 @@ function setPanel(panel) {
   profilePanel.hidden = panel !== 'profile';
   settingsPanel.hidden = panel !== 'settings';
   statsPanel.hidden = panel !== 'stats';
+  templatePanel.hidden = panel !== 'template';
   paletteToggle.setAttribute('aria-expanded', String(panel === 'palette'));
   chatToggle.setAttribute('aria-expanded', String(panel === 'chat'));
   profileToggle.setAttribute('aria-expanded', String(panel === 'profile'));
@@ -932,7 +1129,7 @@ settingsToggle.addEventListener('click', () => { setMenuOpen(false); setPanel(op
 profileToggle.addEventListener('click', () => { setMenuOpen(false); setPanel(openPanel === 'profile' ? null : 'profile'); });
 statsToggle.addEventListener('click', () => { setMenuOpen(false); setPanel(openPanel === 'stats' ? null : 'stats'); statsToggle.focus(); });
 helpToggle.addEventListener('click', () => { setMenuOpen(false); setPanel(null); announcement.textContent = 'Haritayı sürükle, iki parmakla veya tekerlekle yakınlaştır. Çift dokunma zoom yapmaz; tek dokunuşla piksel yerleştir.'; menuToggle.focus(); });
-templateToggle.addEventListener('click', () => { setMenuOpen(false); setPanel(null); announcement.textContent = 'Şablonlar sonraki aşamada açılacak.'; menuToggle.focus(); });
+templateToggle.addEventListener('click', () => { setMenuOpen(false); openTemplatePanel(); });
 downloadToggle.addEventListener('click', () => {
   const payload = JSON.stringify({ map: { width: MAP_WIDTH, height: MAP_HEIGHT }, pixels: Object.fromEntries(placedPixels) }, null, 2);
   const url = URL.createObjectURL(new Blob([payload], { type: 'application/json' }));
@@ -945,25 +1142,31 @@ chatLoginHint.addEventListener('click', () => { setPanel('profile'); profileTogg
 profileClose.addEventListener('click', () => { setPanel(null); profileToggle.focus(); });
 settingsClose.addEventListener('click', () => { setPanel(null); setMenuOpen(false); menuToggle.focus(); });
 statsClose.addEventListener('click', () => { setPanel(null); setMenuOpen(false); statsToggle.focus(); });
+templateClose.addEventListener('click', () => { setPanel(null); setMenuOpen(false); templateToggle.focus(); });
 gridToggle.addEventListener('change', () => {
   gridEnabled = gridToggle.checked;
-  try { localStorage.setItem('mapcanvas:grid', String(gridEnabled)); } catch { /* Storage is optional. */ }
+  saveSettings();
   announcement.textContent = `Izgara modu ${gridEnabled ? 'açıldı' : 'kapatıldı'}.`;
   render();
 });
-activityToggle.addEventListener('change', () => {
-  try { localStorage.setItem(ACTIVITY_STORAGE_KEY, String(activityToggle.checked)); } catch { /* Storage is optional. */ }
-  render();
+chatNotificationToggle.addEventListener('change', () => { chatNotificationEnabled = chatNotificationToggle.checked; saveSettings(); });
+soundToggle.addEventListener('change', () => { soundEnabled = soundToggle.checked; saveSettings(); });
+darkThemeToggle.addEventListener('change', () => { setTheme(darkThemeToggle.checked); saveSettings(); });
+coordinateReadout.addEventListener('click', async () => {
+  try {
+    await navigator.clipboard.writeText(coordinateReadout.textContent);
+    announcement.textContent = `${coordinateReadout.textContent} koordinatı kopyalandı.`;
+  } catch { announcement.textContent = 'Koordinat kopyalanamadı.'; }
 });
 
 document.addEventListener('pointerdown', (event) => {
   if (!(event.target instanceof Element)) return;
-  if (!event.target.closest('.utility-controls, .map-actions, .palette-panel, .chat-panel, .profile-panel, .settings-panel, .stats-panel')) { setPanel(null); setMenuOpen(false); }
+  if (!event.target.closest('.utility-controls, .map-actions, .palette-panel, .chat-panel, .profile-panel, .settings-panel, .stats-panel, .template-panel')) { setPanel(null); setMenuOpen(false); }
 });
 
 document.addEventListener('keydown', (event) => {
   if (event.key === 'Escape') {
-    const trigger = openPanel === 'palette' ? paletteToggle : openPanel === 'chat' ? chatToggle : openPanel === 'profile' ? profileToggle : openPanel === 'settings' ? settingsToggle : openPanel === 'stats' ? statsToggle : null;
+    const trigger = openPanel === 'palette' ? paletteToggle : openPanel === 'chat' ? chatToggle : openPanel === 'profile' ? profileToggle : openPanel === 'settings' ? settingsToggle : openPanel === 'stats' ? statsToggle : openPanel === 'template' ? templateToggle : null;
     setPanel(null); setMenuOpen(false); (trigger || menuToggle).focus(); return;
   }
   if (event.ctrlKey || event.metaKey || event.altKey) return;
@@ -986,10 +1189,16 @@ new ResizeObserver(() => {
 
 buildPalette();
 try {
-  gridEnabled = localStorage.getItem('mapcanvas:grid') === 'true';
+  const savedSettings = JSON.parse(localStorage.getItem(SETTINGS_STORAGE_KEY) || '{}');
+  gridEnabled = savedSettings.grid === true;
+  chatNotificationEnabled = savedSettings.chatNotifications !== false;
+  soundEnabled = savedSettings.sound !== false;
+  darkThemeEnabled = savedSettings.darkTheme === true;
   gridToggle.checked = gridEnabled;
-  const storedActivity = localStorage.getItem(ACTIVITY_STORAGE_KEY);
-  if (storedActivity !== null) activityToggle.checked = storedActivity === 'true';
+  chatNotificationToggle.checked = chatNotificationEnabled;
+  soundToggle.checked = soundEnabled;
+  darkThemeToggle.checked = darkThemeEnabled;
+  setTheme(darkThemeEnabled);
 } catch { /* Storage is optional. */ }
 colorButtons.forEach((button) => {
   button.addEventListener('click', () => {

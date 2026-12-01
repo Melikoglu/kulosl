@@ -7,7 +7,7 @@
 - [x] Piksel hücresi tam 1 × 1 kaynak harita pikseliyle eşleşiyor; yerleştirilen piksellerde otomatik ızgara/çerçeve çizgisi yok.
 - [x] Minimum zoom fit seviyesinde tutuluyor; mini harita gibi küçülmüş sınır görünümü oluşmuyor. Sürükleme sonrası ekranı küçük olan eksen zorla merkeze sıçramıyor.
 - [x] Sağ altta chat, renk paleti ve ayarlar düğmeleri bulunuyor. Düğmeler düz, sade, ince çerçeveli ve yumuşak gölgeli.
-- [x] Ayarlar panelinde şimdilik yalnızca Izgara modu aç/kapa anahtarı bulunuyor. Izgara yalnızca kullanıcı açtığında ve yeterli zoom seviyesinde çiziliyor.
+- [x] Ayarlar panelinde beyaz ızgara aç/kapa, sohbet bildirimleri, oyun sesleri ve siyah tema anahtarları bulunuyor; tercihler tarayıcıda korunuyor.
 - [x] Kamera testleri, üretim derlemesi, HTML/HTTP varlık kontrolleri ve normal desktop viewport görsel kontrolü başarılı.
 
 Not: Ortak pikseller managed backend ve MySQL üzerinden tutulur; canlı sohbet kısa aralıklı polling ile yenilenir.
@@ -46,6 +46,13 @@ Not: Ortak pikseller managed backend ve MySQL üzerinden tutulur; canlı sohbet 
 - [x] Kendi pikseli ağ yanıtını beklemeden anında ekranda ve sesle gösteriliyor; başarısız sunucu kaydında geri alınıyor.
 - [x] Ortak piksel polling aralığı yaklaşık 1 saniyeye indirildi; üst üste istekler engelleniyor.
 - [x] Profil paneli referans görseldeki merkezli avatar, istatistik ve durum düzenine taşındı.
+
+## Kalem ve şablon araçları
+- [x] Kırmızı piksel aktivite halkası ve "piksel aktifliğini göster" sistemi tamamen kaldırıldı.
+- [x] Kalem düğmesi açıldığında parmak sürüklenerek ardışık pikseller boyanabiliyor; sunucu cooldown kuyruğu korunuyor.
+- [x] Kalem düğmesine basılı tutulduğunda şablon kalemi kırmızı moda geçiyor; tekrar basılı tutulduğunda normal kalem moduna dönüyor.
+- [x] Şablon panelinde resim seçme, X/Y koordinatı, opaklık, uygulama ve temizleme kontrolleri bulunuyor; şablon kalemi resmi palet renklerine eşliyor.
+- [x] Koordinat göstergesine dokununca mevcut koordinat panoya kopyalanıyor.
 
 ## Yayın ve doğrulama
 - [x] Manus server ve managed database etkinleştirildi; GitHub Pages frontend’i public API’ye bağlanıyor.
