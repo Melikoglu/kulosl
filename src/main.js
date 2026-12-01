@@ -150,6 +150,7 @@ let pencilLongPress = false;
 let lastPaintKey = '';
 let paintQueue = [];
 let paintInFlight = false;
+let pixelStorageTimer = 0;
 let templateImage = null;
 let templateSampler = null;
 let templateState = { x: 0, y: 0, opacity: 0.5 };
@@ -256,11 +257,23 @@ function indexPlacedPixel(key) {
   bucket.add(key);
 }
 
-function setPlacedPixel(cellX, cellY, color) {
+function setPlacedPixel(cellX, cellY, color, updateStats = true) {
   const key = `${cellX}:${cellY}`;
   if (!placedPixels.has(key)) indexPlacedPixel(key);
   placedPixels.set(key, color);
-  renderStats();
+  if (updateStats) renderStats();
+}
+
+function schedulePixelStorageSave() {
+  if (pixelStorageTimer) return;
+  pixelStorageTimer = window.setTimeout(() => {
+    pixelStorageTimer = 0;
+    try {
+      localStorage.setItem(PIXEL_STORAGE_KEY, JSON.stringify(Object.fromEntries(placedPixels)));
+    } catch {
+      // Local storage is only a cache; the live server remains authoritative.
+    }
+  }, 350);
 }
 
 function removePlacedPixel(cellX, cellY) {
@@ -280,9 +293,10 @@ try {
   Object.entries(storedPixels).forEach(([key, color]) => {
     if (typeof color === 'string' && /^#[0-9a-f]{6}$/i.test(color)) {
       const [cellX, cellY] = key.split(':').map(Number);
-      setPlacedPixel(cellX, cellY, color);
+      setPlacedPixel(cellX, cellY, color, false);
     }
   });
+  renderStats();
 } catch {
   // Private browsing or blocked storage should not prevent the map from loading.
 }
@@ -323,18 +337,20 @@ function draw() {
   const firstBucketY = Math.max(0, Math.floor(sourceY / PIXEL_BUCKET_SIZE));
   const lastBucketX = Math.floor(Math.max(sourceX, sourceRight - 1) / PIXEL_BUCKET_SIZE);
   const lastBucketY = Math.floor(Math.max(sourceY, sourceBottom - 1) / PIXEL_BUCKET_SIZE);
-  for (const [keyForBucket, bucket] of placedBuckets) {
-    const [bucketX, bucketY] = keyForBucket.split(':').map(Number);
-    if (bucketX < firstBucketX || bucketX > lastBucketX || bucketY < firstBucketY || bucketY > lastBucketY) continue;
-    for (const key of bucket) {
-      const color = placedPixels.get(key);
-      const [cellX, cellY] = key.split(':').map(Number);
-      const x = camera.x + cellX * CELL_SIZE * camera.scale;
-      const y = camera.y + cellY * CELL_SIZE * camera.scale;
-      const size = CELL_SIZE * camera.scale;
-      if (x + size < 0 || y + size < 0 || x > camera.width || y > camera.height) continue;
-      context.fillStyle = color;
-      context.fillRect(Math.floor(x), Math.floor(y), Math.max(1, Math.ceil(size)), Math.max(1, Math.ceil(size)));
+  for (let bucketX = firstBucketX; bucketX <= lastBucketX; bucketX += 1) {
+    for (let bucketY = firstBucketY; bucketY <= lastBucketY; bucketY += 1) {
+      const bucket = placedBuckets.get(`${bucketX}:${bucketY}`);
+      if (!bucket) continue;
+      for (const key of bucket) {
+        const color = placedPixels.get(key);
+        const [cellX, cellY] = key.split(':').map(Number);
+        const x = camera.x + cellX * CELL_SIZE * camera.scale;
+        const y = camera.y + cellY * CELL_SIZE * camera.scale;
+        const size = CELL_SIZE * camera.scale;
+        if (x + size < 0 || y + size < 0 || x > camera.width || y > camera.height) continue;
+        context.fillStyle = color;
+        context.fillRect(Math.floor(x), Math.floor(y), Math.max(1, Math.ceil(size)), Math.max(1, Math.ceil(size)));
+      }
     }
   }
 
@@ -599,10 +615,11 @@ async function loadRemotePixels(initial = false) {
     const payload = await getPixels(initial ? '' : lastPixelSync);
     if (initial) clearPlacedPixels();
     payload.pixels.forEach((pixel) => {
-      setPlacedPixel(pixel.x, pixel.y, pixel.color);
+      setPlacedPixel(pixel.x, pixel.y, pixel.color, false);
     });
     lastPixelSync = payload.latestUpdatedAt || lastPixelSync;
-    localStorage.setItem(PIXEL_STORAGE_KEY, JSON.stringify(Object.fromEntries(placedPixels)));
+    renderStats();
+    schedulePixelStorageSave();
     render();
   } finally {
     pixelSyncInFlight = false;
@@ -944,20 +961,33 @@ function enqueuePaintPoint(point) {
   if (placedPixels.get(key) === color) return;
   const previousColor = placedPixels.get(key);
   setPlacedPixel(cellX, cellY, color);
-  localStorage.setItem(PIXEL_STORAGE_KEY, JSON.stringify(Object.fromEntries(placedPixels)));
+  schedulePixelStorageSave();
   playPixelSound();
   render();
   paintQueue.push({ point, key, color, previousColor });
   void processPaintQueue();
 }
 
+function discardPaintQueue() {
+  for (const item of paintQueue) {
+    if (placedPixels.get(item.key) !== item.color) continue;
+    if (item.previousColor) {
+      const [cellX, cellY] = item.key.split(':').map(Number);
+      setPlacedPixel(cellX, cellY, item.previousColor, false);
+    } else {
+      const [cellX, cellY] = item.key.split(':').map(Number);
+      removePlacedPixel(cellX, cellY);
+    }
+  }
+  paintQueue = [];
+  renderStats();
+  schedulePixelStorageSave();
+  render();
+}
+
 async function processPaintQueue() {
   if (paintInFlight || !paintQueue.length) return;
-  if (currentCooldown() < 4) {
-    paintQueue = [];
-    announcement.textContent = 'Piksel süren dolana kadar bekle.';
-    return;
-  }
+  if (currentCooldown() < 4) return;
   paintInFlight = true;
   const item = paintQueue.shift();
   try {
@@ -965,7 +995,10 @@ async function processPaintQueue() {
   } finally {
     paintInFlight = false;
     if (paintQueue.length && currentCooldown() >= 4) void processPaintQueue();
-    else if (paintQueue.length) paintQueue = [];
+    else if (paintQueue.length) {
+      discardPaintQueue();
+      announcement.textContent = 'Piksel süren dolana kadar bekle.';
+    }
   }
 }
 
@@ -987,7 +1020,7 @@ async function placePixel(point, colorOverride = pixelColor, optimisticState = n
 
   if (!optimisticState) {
     setPlacedPixel(cellX, cellY, color);
-    localStorage.setItem(PIXEL_STORAGE_KEY, JSON.stringify(Object.fromEntries(placedPixels)));
+    schedulePixelStorageSave();
     playPixelSound();
     announcement.textContent = `Piksel yerleştiriliyor. Koordinat ${cellX}, ${cellY}.`;
     render();
@@ -1003,7 +1036,7 @@ async function placePixel(point, colorOverride = pixelColor, optimisticState = n
     if (placedPixels.get(key) === color) {
       if (previousColor) setPlacedPixel(cellX, cellY, previousColor);
       else removePlacedPixel(cellX, cellY);
-      localStorage.setItem(PIXEL_STORAGE_KEY, JSON.stringify(Object.fromEntries(placedPixels)));
+      schedulePixelStorageSave();
       render();
     }
     if (error.code === 'auth_required') await handleLoggedOut();
@@ -1017,7 +1050,7 @@ function releasePointer(event, shouldPlace) {
   const isTap = shouldPlace && pointers.size === 1 && lastDown?.pointerId === event.pointerId && !moved;
   pointers.delete(event.pointerId);
   if (viewport.hasPointerCapture(event.pointerId)) viewport.releasePointerCapture(event.pointerId);
-  if (!pointers.size && isTap && !pencilMode) void placePixel(point);
+  if (!pointers.size && isTap) enqueuePaintPoint(point);
   startGesture();
   render();
 }
