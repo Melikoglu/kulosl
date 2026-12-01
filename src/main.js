@@ -1,5 +1,17 @@
 import './styles.css';
 import { MAP_HEIGHT, MAP_WIDTH, MapCamera } from './camera.js';
+import {
+  getChat,
+  getMe,
+  getPixels,
+  hasSession,
+  heartbeat,
+  loginAccount,
+  logoutAccount,
+  placeRemotePixel,
+  registerAccount,
+  sendChat,
+} from './api.js';
 
 const viewport = document.querySelector('#mapViewport');
 const canvas = document.querySelector('#mapCanvas');
@@ -20,25 +32,52 @@ const templateToggle = document.querySelector('#templateToggle');
 const downloadToggle = document.querySelector('#downloadToggle');
 const palettePanel = document.querySelector('#palettePanel');
 const chatPanel = document.querySelector('#chatPanel');
+const profilePanel = document.querySelector('#profilePanel');
 const settingsPanel = document.querySelector('#settingsPanel');
 const chatClose = document.querySelector('#chatClose');
+const profileClose = document.querySelector('#profileClose');
 const settingsClose = document.querySelector('#settingsClose');
 const gridToggle = document.querySelector('#gridToggle');
 const colorOptions = document.querySelector('#colorOptions');
 const coordinateReadout = document.querySelector('#coordinateReadout');
 const selectedColor = document.querySelector('#selectedColor');
 const announcement = document.querySelector('#colorAnnouncement');
+const onlineCount = document.querySelector('#onlineCount');
+const connectionStatus = document.querySelector('#connectionStatus');
+const cooldownBar = document.querySelector('#cooldownBar');
+const cooldownFill = document.querySelector('#cooldownFill');
+const cooldownValue = document.querySelector('#cooldownValue');
+const cooldownLabel = document.querySelector('#cooldownLabel');
+const profileLoggedOut = document.querySelector('#profileLoggedOut');
+const profileLoggedIn = document.querySelector('#profileLoggedIn');
+const profileUserName = document.querySelector('#profileUserName');
+const profileUserCountry = document.querySelector('#profileUserCountry');
+const profileForm = document.querySelector('#profileForm');
+const authUsername = document.querySelector('#authUsername');
+const authPassword = document.querySelector('#authPassword');
+const authCountry = document.querySelector('#authCountry');
+const authCountryRow = document.querySelector('#authCountryRow');
+const authSubmit = document.querySelector('#authSubmit');
+const authModeToggle = document.querySelector('#authModeToggle');
+const authFormTitle = document.querySelector('#authFormTitle');
+const profileStatus = document.querySelector('#profileStatus');
+const logoutButton = document.querySelector('#logoutButton');
+const chatGate = document.querySelector('#chatGate');
+const chatMessages = document.querySelector('#chatMessages');
+const chatComposer = document.querySelector('#chatComposer');
+const chatInput = document.querySelector('#chatInput');
+const chatStatus = document.querySelector('#chatStatus');
+const chatLoginHint = document.querySelector('#chatLoginHint');
 
 const camera = new MapCamera(viewport.clientWidth, viewport.clientHeight);
 const pointers = new Map();
 const placedPixels = new Map();
 const placedBuckets = new Map();
-// One placed pixel maps to one source-image pixel. This keeps painted cells aligned
-// with the 6400 x 5473 map instead of introducing a second, coarser grid.
 const CELL_SIZE = 1;
 const PIXEL_STORAGE_KEY = 'mapcanvas:placed-pixels:v2';
 const MAX_DPR = 1.5;
 const PIXEL_BUCKET_SIZE = 64;
+const MAX_ENERGY = 60;
 let gesture = null;
 let animation = 0;
 let drawFrame = 0;
@@ -49,6 +88,14 @@ let lastDown = null;
 let moved = false;
 let gridEnabled = false;
 let colorButtons = [];
+let currentUser = null;
+let authMode = 'register';
+let lastPixelSync = '';
+let lastChatId = 0;
+let cooldownSeconds = MAX_ENERGY;
+let cooldownUpdatedAt = performance.now();
+let readySoundPlayed = true;
+let audioContext = null;
 
 const PALETTE = [
   '#ffffff', '#6b432a', '#e9e9e9', '#f4e4a7', '#bdbdbd', '#fff477',
@@ -82,12 +129,23 @@ function indexPlacedPixel(key) {
   bucket.add(key);
 }
 
+function setPlacedPixel(cellX, cellY, color) {
+  const key = `${cellX}:${cellY}`;
+  if (!placedPixels.has(key)) indexPlacedPixel(key);
+  placedPixels.set(key, color);
+}
+
+function clearPlacedPixels() {
+  placedPixels.clear();
+  placedBuckets.clear();
+}
+
 try {
   const storedPixels = JSON.parse(localStorage.getItem(PIXEL_STORAGE_KEY) || '{}');
   Object.entries(storedPixels).forEach(([key, color]) => {
     if (typeof color === 'string' && /^#[0-9a-f]{6}$/i.test(color)) {
-      placedPixels.set(key, color);
-      indexPlacedPixel(key);
+      const [cellX, cellY] = key.split(':').map(Number);
+      setPlacedPixel(cellX, cellY, color);
     }
   });
 } catch {
@@ -109,14 +167,9 @@ function draw() {
 
   if (source.complete && source.naturalWidth) {
     context.imageSmoothingEnabled = camera.scale < 2;
-    context.drawImage(
-      source,
-      sourceX, sourceY, sourceWidth, sourceHeight,
-      camera.x + sourceX * camera.scale,
-      camera.y + sourceY * camera.scale,
-      sourceWidth * camera.scale,
-      sourceHeight * camera.scale,
-    );
+    context.drawImage(source, sourceX, sourceY, sourceWidth, sourceHeight,
+      camera.x + sourceX * camera.scale, camera.y + sourceY * camera.scale,
+      sourceWidth * camera.scale, sourceHeight * camera.scale);
   }
 
   const firstBucketX = Math.max(0, Math.floor(sourceX / PIXEL_BUCKET_SIZE));
@@ -147,13 +200,11 @@ function draw() {
     context.lineWidth = 1;
     for (let sourceGridX = firstX; sourceGridX <= sourceRight; sourceGridX += step) {
       const x = Math.round(camera.x + sourceGridX * camera.scale) + .5;
-      context.moveTo(x, 0);
-      context.lineTo(x, camera.height);
+      context.moveTo(x, 0); context.lineTo(x, camera.height);
     }
     for (let sourceGridY = firstY; sourceGridY <= sourceBottom; sourceGridY += step) {
       const y = Math.round(camera.y + sourceGridY * camera.scale) + .5;
-      context.moveTo(0, y);
-      context.lineTo(camera.width, y);
+      context.moveTo(0, y); context.lineTo(camera.width, y);
     }
     context.stroke();
   }
@@ -191,11 +242,7 @@ function updateCoordinates(point) {
 
 function pinchMetrics() {
   const [first, second] = [...pointers.values()];
-  return {
-    x: (first.x + second.x) / 2,
-    y: (first.y + second.y) / 2,
-    distance: Math.max(1, Math.hypot(second.x - first.x, second.y - first.y)),
-  };
+  return { x: (first.x + second.x) / 2, y: (first.y + second.y) / 2, distance: Math.max(1, Math.hypot(second.x - first.x, second.y - first.y)) };
 }
 
 function startGesture() {
@@ -205,9 +252,7 @@ function startGesture() {
   } else if (pointers.size === 1) {
     const point = [...pointers.values()][0];
     gesture = { type: 'pan', point, x: camera.x, y: camera.y };
-  } else {
-    gesture = null;
-  }
+  } else gesture = null;
   viewport.classList.toggle('is-dragging', pointers.size > 0);
 }
 
@@ -218,23 +263,251 @@ function zoomAnimated(factor, x = camera.width / 2, y = camera.height / 2) {
   const anchor = camera.toWorld(x, y);
   const started = performance.now();
   const duration = window.matchMedia('(prefers-reduced-motion: reduce)').matches ? 0 : 110;
-
   function frame(now) {
     const progress = duration === 0 ? 1 : Math.min(1, (now - started) / duration);
     const eased = 1 - (1 - progress) ** 3;
     camera.scale = startScale * (target / startScale) ** eased;
     camera.x = x - anchor.x * camera.scale;
     camera.y = y - anchor.y * camera.scale;
-    if (drawFrame) {
-      cancelAnimationFrame(drawFrame);
-      drawFrame = 0;
-    }
+    if (drawFrame) { cancelAnimationFrame(drawFrame); drawFrame = 0; }
     draw();
-    if (progress < 1) animation = requestAnimationFrame(frame);
-    else animation = 0;
+    if (progress < 1) animation = requestAnimationFrame(frame); else animation = 0;
   }
   animation = requestAnimationFrame(frame);
 }
+
+function prepareAudio() {
+  try {
+    if (!audioContext) audioContext = new AudioContext();
+    if (audioContext.state === 'suspended') audioContext.resume();
+  } catch {
+    audioContext = null;
+  }
+}
+
+function tone(frequency, duration, offset = 0, type = 'square') {
+  if (!audioContext) return;
+  const start = audioContext.currentTime + offset;
+  const oscillator = audioContext.createOscillator();
+  const gain = audioContext.createGain();
+  oscillator.type = type;
+  oscillator.frequency.setValueAtTime(frequency, start);
+  gain.gain.setValueAtTime(0.0001, start);
+  gain.gain.exponentialRampToValueAtTime(0.08, start + 0.008);
+  gain.gain.exponentialRampToValueAtTime(0.0001, start + duration);
+  oscillator.connect(gain).connect(audioContext.destination);
+  oscillator.start(start);
+  oscillator.stop(start + duration + 0.01);
+}
+
+function playPixelSound() {
+  prepareAudio();
+  tone(560, 0.055, 0, 'square');
+  tone(760, 0.07, 0.045, 'square');
+}
+
+function playReadySound() {
+  prepareAudio();
+  tone(660, 0.08, 0, 'triangle');
+  tone(880, 0.12, 0.09, 'triangle');
+}
+
+function currentCooldown() {
+  return Math.min(MAX_ENERGY, cooldownSeconds + (performance.now() - cooldownUpdatedAt) / 1000);
+}
+
+function setCooldown(value) {
+  cooldownSeconds = Math.max(0, Math.min(MAX_ENERGY, Number(value) || 0));
+  cooldownUpdatedAt = performance.now();
+  readySoundPlayed = cooldownSeconds >= MAX_ENERGY;
+  updateCooldownUI();
+}
+
+function updateCooldownUI() {
+  const value = currentCooldown();
+  cooldownValue.textContent = `${Math.ceil(value)}s`;
+  cooldownFill.style.width = `${(value / MAX_ENERGY) * 100}%`;
+  cooldownBar.classList.toggle('is-ready', value >= MAX_ENERGY - 0.01);
+  cooldownBar.setAttribute('aria-label', `Piksel süresi ${Math.ceil(value)} saniye`);
+  cooldownLabel.textContent = value >= MAX_ENERGY - 0.01 ? 'Hazır' : 'Piksel süresi';
+}
+
+setInterval(() => {
+  const value = currentCooldown();
+  if (value >= MAX_ENERGY - 0.01 && !readySoundPlayed) {
+    readySoundPlayed = true;
+    playReadySound();
+    announcement.textContent = 'Piksel süren 60 saniyeye ulaştı.';
+  }
+  updateCooldownUI();
+}, 250);
+
+function setConnection(online, text = '') {
+  connectionStatus.classList.toggle('is-online', online);
+  connectionStatus.textContent = text || (online ? 'canlı' : 'bağlantı yok');
+}
+
+function setOnlineCount(value) {
+  onlineCount.textContent = Number.isFinite(Number(value)) ? String(value) : '0';
+}
+
+function showMessage(element, message, error = false) {
+  element.textContent = message;
+  element.classList.toggle('is-error', error);
+}
+
+function renderProfile() {
+  profileLoggedOut.hidden = Boolean(currentUser);
+  profileLoggedIn.hidden = !currentUser;
+  if (currentUser) {
+    profileUserName.textContent = `@${currentUser.username}`;
+    profileUserCountry.textContent = currentUser.country;
+    showMessage(profileStatus, 'Hesabın canlı haritaya bağlı.');
+  }
+}
+
+function renderChatAccess() {
+  chatGate.hidden = Boolean(currentUser);
+  chatMessages.hidden = !currentUser;
+  chatComposer.hidden = !currentUser;
+  if (!currentUser) {
+    chatMessages.innerHTML = '';
+    chatStatus.textContent = 'Sohbete katılmak için profilinden kayıt ol veya giriş yap.';
+  }
+}
+
+async function loadRemotePixels(initial = false) {
+  const payload = await getPixels(initial ? '' : lastPixelSync);
+  if (initial) clearPlacedPixels();
+  payload.pixels.forEach((pixel) => setPlacedPixel(pixel.x, pixel.y, pixel.color));
+  lastPixelSync = payload.latestUpdatedAt || lastPixelSync;
+  localStorage.setItem(PIXEL_STORAGE_KEY, JSON.stringify(Object.fromEntries(placedPixels)));
+  render();
+}
+
+function appendChatMessages(messages) {
+  if (!messages.length) return;
+  const fragment = document.createDocumentFragment();
+  messages.forEach((message) => {
+    if (document.querySelector(`[data-chat-id="${message.id}"]`)) return;
+    const item = document.createElement('article');
+    item.className = 'chat-message';
+    item.dataset.chatId = message.id;
+    const meta = document.createElement('div');
+    meta.className = 'chat-message-meta';
+    meta.textContent = `@${message.username} · ${new Date(message.createdAt).toLocaleTimeString('tr-TR', { hour: '2-digit', minute: '2-digit' })}`;
+    const text = document.createElement('p');
+    text.textContent = message.body;
+    item.append(meta, text);
+    fragment.append(item);
+    lastChatId = Math.max(lastChatId, Number(message.id));
+  });
+  chatMessages.append(fragment);
+  while (chatMessages.children.length > 80) chatMessages.firstElementChild.remove();
+  chatMessages.scrollTop = chatMessages.scrollHeight;
+}
+
+async function syncChat() {
+  if (!currentUser) return;
+  try {
+    const payload = await getChat(lastChatId);
+    appendChatMessages(payload.messages || []);
+    setOnlineCount(payload.onlineCount);
+    setConnection(true);
+  } catch (error) {
+    if (error.code === 'auth_required') await handleLoggedOut();
+    else setConnection(false);
+  }
+}
+
+async function refreshPresence() {
+  if (!currentUser) return;
+  try {
+    const payload = await heartbeat();
+    setOnlineCount(payload.onlineCount);
+    if (typeof payload.energy === 'number') setCooldown(payload.energy);
+    setConnection(true);
+  } catch {
+    setConnection(false);
+  }
+}
+
+async function handleLoggedOut() {
+  currentUser = null;
+  renderProfile();
+  renderChatAccess();
+  setConnection(false, 'giriş gerekli');
+}
+
+async function handleLoggedIn(user, energy = MAX_ENERGY) {
+  currentUser = user;
+  setCooldown(energy);
+  renderProfile();
+  renderChatAccess();
+  try {
+    await loadRemotePixels(true);
+    await refreshPresence();
+    await syncChat();
+    showMessage(profileStatus, 'Hesabın canlı haritaya bağlı.');
+  } catch (error) {
+    setConnection(false);
+    showMessage(profileStatus, error.message || 'Canlı servis şu an kullanılamıyor.', true);
+  }
+}
+
+profileForm.addEventListener('submit', async (event) => {
+  event.preventDefault();
+  prepareAudio();
+  authSubmit.disabled = true;
+  showMessage(profileStatus, authMode === 'register' ? 'Hesap oluşturuluyor…' : 'Giriş yapılıyor…');
+  try {
+    const response = authMode === 'register'
+      ? await registerAccount(authUsername.value, authPassword.value, authCountry.value)
+      : await loginAccount(authUsername.value, authPassword.value);
+    await handleLoggedIn(response.user, response.energy ?? response.user.energy ?? MAX_ENERGY);
+    profileForm.reset();
+    announcement.textContent = `@${response.user.username} olarak giriş yapıldı.`;
+  } catch (error) {
+    showMessage(profileStatus, error.message || 'İşlem başarısız.', true);
+  } finally {
+    authSubmit.disabled = false;
+  }
+});
+
+authModeToggle.addEventListener('click', () => {
+  authMode = authMode === 'register' ? 'login' : 'register';
+  const isRegister = authMode === 'register';
+  authFormTitle.textContent = isRegister ? 'Yeni hesap' : 'Giriş yap';
+  authSubmit.textContent = isRegister ? 'Kayıt ol' : 'Giriş yap';
+  authModeToggle.textContent = isRegister ? 'Zaten hesabım var' : 'Yeni hesap oluştur';
+  authCountryRow.hidden = !isRegister;
+  authCountry.required = isRegister;
+  showMessage(profileStatus, isRegister ? 'Kullanıcı adı, şifre ve uyruğunu seç.' : 'Hesabına giriş yap.');
+});
+
+logoutButton.addEventListener('click', async () => {
+  await logoutAccount();
+  await handleLoggedOut();
+  announcement.textContent = 'Çıkış yapıldı.';
+});
+
+chatComposer.addEventListener('submit', async (event) => {
+  event.preventDefault();
+  const message = chatInput.value.trim();
+  if (!message) return;
+  chatInput.disabled = true;
+  try {
+    const payload = await sendChat(message);
+    appendChatMessages([payload.message]);
+    chatInput.value = '';
+    chatStatus.textContent = '';
+  } catch (error) {
+    chatStatus.textContent = error.message || 'Mesaj gönderilemedi.';
+  } finally {
+    chatInput.disabled = false;
+    chatInput.focus();
+  }
+});
 
 viewport.addEventListener('wheel', (event) => {
   event.preventDefault();
@@ -248,6 +521,7 @@ viewport.addEventListener('wheel', (event) => {
 
 viewport.addEventListener('pointerdown', (event) => {
   if (event.pointerType === 'mouse' && event.button !== 0) return;
+  prepareAudio();
   stopAnimation();
   const point = eventPoint(event);
   pointers.set(event.pointerId, point);
@@ -276,21 +550,30 @@ viewport.addEventListener('pointermove', (event) => {
   render();
 });
 
-function placePixel(point) {
+async function placePixel(point) {
   const world = camera.toWorld(point.x, point.y);
   if (world.x < 0 || world.y < 0 || world.x >= MAP_WIDTH || world.y >= MAP_HEIGHT) return;
+  if (!currentUser) {
+    announcement.textContent = 'Piksel atmak için profilinden kayıt ol veya giriş yap.';
+    setPanel('profile');
+    return;
+  }
   const cellX = Math.floor(world.x / CELL_SIZE);
   const cellY = Math.floor(world.y / CELL_SIZE);
-  const key = `${cellX}:${cellY}`;
-  if (!placedPixels.has(key)) indexPlacedPixel(key);
-  placedPixels.set(key, pixelColor);
   try {
+    const response = await placeRemotePixel(cellX, cellY, pixelColor);
+    setPlacedPixel(cellX, cellY, pixelColor);
     localStorage.setItem(PIXEL_STORAGE_KEY, JSON.stringify(Object.fromEntries(placedPixels)));
-  } catch {
-    // The current session still keeps the pixel when storage is unavailable.
+    lastPixelSync = response.pixel.updatedAt;
+    setCooldown(response.energy);
+    playPixelSound();
+    announcement.textContent = `Piksel yerleştirildi. Koordinat ${cellX}, ${cellY}.`;
+    render();
+  } catch (error) {
+    if (typeof error.energy === 'number') setCooldown(error.energy);
+    if (error.code === 'auth_required') await handleLoggedOut();
+    announcement.textContent = error.message || 'Piksel yerleştirilemedi.';
   }
-  announcement.textContent = `Piksel yerleştirildi. Koordinat ${cellX}, ${cellY}.`;
-  render();
 }
 
 function releasePointer(event, shouldPlace) {
@@ -299,9 +582,7 @@ function releasePointer(event, shouldPlace) {
   const isTap = shouldPlace && pointers.size === 1 && lastDown?.pointerId === event.pointerId && !moved;
   pointers.delete(event.pointerId);
   if (viewport.hasPointerCapture(event.pointerId)) viewport.releasePointerCapture(event.pointerId);
-  if (!pointers.size) {
-    if (isTap) placePixel(point);
-  }
+  if (!pointers.size && isTap) void placePixel(point);
   startGesture();
   render();
 }
@@ -309,31 +590,28 @@ function releasePointer(event, shouldPlace) {
 viewport.addEventListener('pointerup', (event) => releasePointer(event, true));
 viewport.addEventListener('pointercancel', (event) => releasePointer(event, false));
 viewport.addEventListener('lostpointercapture', (event) => releasePointer(event, false));
-viewport.addEventListener('dblclick', (event) => {
-  event.preventDefault();
-  const point = eventPoint(event);
-  zoomAnimated(2, point.x, point.y);
-});
+// Intentionally do not zoom on double-tap. touch-action:none also prevents browser page zoom.
+viewport.addEventListener('dblclick', (event) => event.preventDefault());
 
 zoomIn.addEventListener('click', () => zoomAnimated(1.6));
 zoomOut.addEventListener('click', () => zoomAnimated(1 / 1.6));
-fitMap.addEventListener('click', () => {
-  stopAnimation();
-  camera.fit();
-  render();
-});
+fitMap.addEventListener('click', () => { stopAnimation(); camera.fit(); render(); });
 
 function setPanel(panel) {
   openPanel = panel;
   palettePanel.hidden = panel !== 'palette';
   chatPanel.hidden = panel !== 'chat';
+  profilePanel.hidden = panel !== 'profile';
   settingsPanel.hidden = panel !== 'settings';
   paletteToggle.setAttribute('aria-expanded', String(panel === 'palette'));
   chatToggle.setAttribute('aria-expanded', String(panel === 'chat'));
+  profileToggle.setAttribute('aria-expanded', String(panel === 'profile'));
   settingsToggle.setAttribute('aria-expanded', String(panel === 'settings'));
   paletteToggle.setAttribute('aria-label', panel === 'palette' ? 'Renk paletini kapat' : 'Renk paletini aç');
   chatToggle.setAttribute('aria-label', panel === 'chat' ? 'Sohbeti kapat' : 'Sohbeti aç');
+  profileToggle.setAttribute('aria-label', panel === 'profile' ? 'Profili kapat' : 'Profili aç');
   settingsToggle.setAttribute('aria-label', panel === 'settings' ? 'Ayarları kapat' : 'Ayarları aç');
+  if (panel === 'chat') void syncChat();
 }
 
 function setMenuOpen(open) {
@@ -345,74 +623,34 @@ function setMenuOpen(open) {
 
 paletteToggle.addEventListener('click', () => setPanel(openPanel === 'palette' ? null : 'palette'));
 chatToggle.addEventListener('click', () => setPanel(openPanel === 'chat' ? null : 'chat'));
-menuToggle.addEventListener('click', () => {
-  const shouldOpen = utilityMenu.hidden;
-  if (shouldOpen) setPanel(null);
-  setMenuOpen(shouldOpen);
-});
-settingsToggle.addEventListener('click', () => {
-  setMenuOpen(false);
-  setPanel(openPanel === 'settings' ? null : 'settings');
-});
-profileToggle.addEventListener('click', () => {
-  setMenuOpen(false);
-  setPanel(null);
-  announcement.textContent = 'Profil bölümü sonraki aşamada açılacak.';
-  menuToggle.focus();
-});
-statsToggle.addEventListener('click', () => {
-  setMenuOpen(false);
-  setPanel(null);
-  announcement.textContent = 'İstatistikler sonraki aşamada açılacak.';
-  menuToggle.focus();
-});
-helpToggle.addEventListener('click', () => {
-  setMenuOpen(false);
-  setPanel(null);
-  announcement.textContent = 'Haritayı sürükle, iki parmakla veya tekerlekle yakınlaştır. Dokunarak piksel yerleştir.';
-  menuToggle.focus();
-});
-templateToggle.addEventListener('click', () => {
-  setMenuOpen(false);
-  setPanel(null);
-  announcement.textContent = 'Şablonlar sonraki aşamada açılacak.';
-  menuToggle.focus();
-});
+menuToggle.addEventListener('click', () => { const shouldOpen = utilityMenu.hidden; if (shouldOpen) setPanel(null); setMenuOpen(shouldOpen); });
+settingsToggle.addEventListener('click', () => { setMenuOpen(false); setPanel(openPanel === 'settings' ? null : 'settings'); });
+profileToggle.addEventListener('click', () => { setMenuOpen(false); setPanel(openPanel === 'profile' ? null : 'profile'); });
+statsToggle.addEventListener('click', () => { setMenuOpen(false); setPanel(null); announcement.textContent = currentUser ? `@${currentUser.username} · Ortak pikseller: ${placedPixels.size}` : 'İstatistikleri görmek için giriş yap.'; menuToggle.focus(); });
+helpToggle.addEventListener('click', () => { setMenuOpen(false); setPanel(null); announcement.textContent = 'Haritayı sürükle, iki parmakla veya tekerlekle yakınlaştır. Çift dokunma zoom yapmaz; tek dokunuşla piksel yerleştir.'; menuToggle.focus(); });
+templateToggle.addEventListener('click', () => { setMenuOpen(false); setPanel(null); announcement.textContent = 'Şablonlar sonraki aşamada açılacak.'; menuToggle.focus(); });
 downloadToggle.addEventListener('click', () => {
   const payload = JSON.stringify({ map: { width: MAP_WIDTH, height: MAP_HEIGHT }, pixels: Object.fromEntries(placedPixels) }, null, 2);
   const url = URL.createObjectURL(new Blob([payload], { type: 'application/json' }));
-  const link = document.createElement('a');
-  link.href = url;
-  link.download = 'mapcanvas-pixels.json';
-  link.click();
+  const link = document.createElement('a'); link.href = url; link.download = 'mapcanvas-pixels.json'; link.click();
   setTimeout(() => URL.revokeObjectURL(url), 1000);
-  setMenuOpen(false);
-  announcement.textContent = 'Yerel pikseller indirildi.';
-  menuToggle.focus();
+  setMenuOpen(false); announcement.textContent = 'Ortak pikseller indirildi.'; menuToggle.focus();
 });
 chatClose.addEventListener('click', () => { setPanel(null); chatToggle.focus(); });
+chatLoginHint.addEventListener('click', () => { setPanel('profile'); profileToggle.focus(); });
+profileClose.addEventListener('click', () => { setPanel(null); profileToggle.focus(); });
 settingsClose.addEventListener('click', () => { setPanel(null); setMenuOpen(false); menuToggle.focus(); });
-gridToggle.addEventListener('change', () => {
-  gridEnabled = gridToggle.checked;
-  announcement.textContent = `Izgara modu ${gridEnabled ? 'açıldı' : 'kapatıldı'}.`;
-  render();
-});
+gridToggle.addEventListener('change', () => { gridEnabled = gridToggle.checked; announcement.textContent = `Izgara modu ${gridEnabled ? 'açıldı' : 'kapatıldı'}.`; render(); });
 
 document.addEventListener('pointerdown', (event) => {
   if (!(event.target instanceof Element)) return;
-  if (!event.target.closest('.utility-controls, .map-actions, .palette-panel, .chat-panel, .settings-panel')) {
-    setPanel(null);
-    setMenuOpen(false);
-  }
+  if (!event.target.closest('.utility-controls, .map-actions, .palette-panel, .chat-panel, .profile-panel, .settings-panel')) { setPanel(null); setMenuOpen(false); }
 });
 
 document.addEventListener('keydown', (event) => {
   if (event.key === 'Escape') {
-    const trigger = openPanel === 'palette' ? paletteToggle : openPanel === 'chat' ? chatToggle : openPanel === 'settings' ? settingsToggle : null;
-    setPanel(null);
-    setMenuOpen(false);
-    (trigger && !utilityMenu.hidden ? trigger : menuToggle)?.focus();
-    return;
+    const trigger = openPanel === 'palette' ? paletteToggle : openPanel === 'chat' ? chatToggle : openPanel === 'profile' ? profileToggle : openPanel === 'settings' ? settingsToggle : null;
+    setPanel(null); setMenuOpen(false); (trigger || menuToggle).focus(); return;
   }
   if (event.ctrlKey || event.metaKey || event.altKey) return;
   const key = event.key.toLowerCase();
@@ -420,39 +658,44 @@ document.addEventListener('keydown', (event) => {
   event.preventDefault();
   if (['+', '=', 'e'].includes(key)) zoomAnimated(1.6);
   else if (['-', '_', 'q'].includes(key)) zoomAnimated(1 / 1.6);
-  else {
-    stopAnimation();
-    if (key === '0') camera.fit();
-    else if (['arrowleft', 'a'].includes(key)) camera.pan(80, 0);
-    else if (['arrowright', 'd'].includes(key)) camera.pan(-80, 0);
-    else if (['arrowup', 'w'].includes(key)) camera.pan(0, 80);
-    else camera.pan(0, -80);
-    render();
-  }
+  else { stopAnimation(); if (key === '0') camera.fit(); else if (['arrowleft', 'a'].includes(key)) camera.pan(80, 0); else if (['arrowright', 'd'].includes(key)) camera.pan(-80, 0); else if (['arrowup', 'w'].includes(key)) camera.pan(0, 80); else camera.pan(0, -80); render(); }
 });
 
-new ResizeObserver(() => {
-  stopAnimation();
-  resizeCanvas();
-  camera.resize(viewport.clientWidth, viewport.clientHeight);
-  startGesture();
-  render();
-}).observe(viewport);
+new ResizeObserver(() => { stopAnimation(); resizeCanvas(); camera.resize(viewport.clientWidth, viewport.clientHeight); startGesture(); render(); }).observe(viewport);
 
 buildPalette();
 colorButtons.forEach((button) => {
   button.addEventListener('click', () => {
-    colorButtons.forEach((option) => {
-      const selected = option === button;
-      option.classList.toggle('is-selected', selected);
-      option.setAttribute('aria-pressed', String(selected));
-    });
+    colorButtons.forEach((option) => { const selected = option === button; option.classList.toggle('is-selected', selected); option.setAttribute('aria-pressed', String(selected)); });
     pixelColor = button.dataset.color;
     selectedColor.style.backgroundColor = pixelColor;
     paletteToggle.title = `Renk paleti · ${button.getAttribute('aria-label')}`;
-    announcement.textContent = `Renk seçildi. Haritaya dokunarak piksel yerleştirebilirsin.`;
+    announcement.textContent = 'Renk seçildi. Haritaya dokunarak piksel yerleştirebilirsin.';
   });
 });
+
+async function initializeLiveState() {
+  updateCooldownUI();
+  renderProfile();
+  renderChatAccess();
+  try {
+    const response = await getMe();
+    setOnlineCount(response.onlineCount);
+    if (response.user) await handleLoggedIn(response.user, response.user.energy ?? MAX_ENERGY);
+    else {
+      await loadRemotePixels(true);
+      setConnection(false, 'giriş gerekli');
+    }
+  } catch {
+    setConnection(false, 'canlı servis yok');
+    showMessage(profileStatus, 'Canlı servis bağlanamadı. Daha sonra tekrar dene.', true);
+  }
+}
+
+setInterval(() => { void refreshPresence(); }, 10_000);
+setInterval(() => { void syncChat(); }, 2_500);
+setInterval(() => { void loadRemotePixels(false).catch(() => setConnection(false)); }, 8_000);
 source.addEventListener('load', render);
 resizeCanvas();
 render();
+void initializeLiveState();

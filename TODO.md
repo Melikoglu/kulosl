@@ -1,6 +1,6 @@
 # MapCanvas — harita ve arayüz kontrolleri
 
-- [x] Kullanıcının gönderdiği 6400 × 5473 haritanın tamamı ilk açılışta oranı korunarak görünür. Ekran döndüğünde ve yeniden boyutlandığında bozulmaz.
+- [x] Kullanıcının gönderdiği 6400 × 5473 haritanın tamamı ilk açılışta oranı korunarak görünür. Ekran döndüğünde ve yeniden boyutlandırıldığında bozulmaz.
 - [x] Deniz rengi referanstaki gibi daha açık maviye çevrildi.
 - [x] Ülke iç sınırları kaldırıldı; yalnızca tek piksel kalınlığında kıyı çizgisi korundu.
 - [x] Harita canvas tabanlı çiziliyor ve yalnızca görünür kaynak bölgesini çiziyor.
@@ -10,4 +10,36 @@
 - [x] Ayarlar panelinde şimdilik yalnızca Izgara modu aç/kapa anahtarı bulunuyor. Izgara yalnızca kullanıcı açtığında ve yeterli zoom seviyesinde çiziliyor.
 - [x] Kamera testleri, üretim derlemesi, HTML/HTTP varlık kontrolleri ve normal desktop viewport görsel kontrolü başarılı.
 
-Not: Piksel yerleştirme şu anda cihaz üzerinde yereldir; gerçek oyuncular arasında ortak görünmesi için sonraki aşamada backend/WebSocket bağlantısı eklenecek.
+Not: Ortak pikseller managed backend ve MySQL üzerinden tutulur; canlı sohbet kısa aralıklı polling ile yenilenir.
+
+## Çift dokunma ve piksel sesleri
+- [x] Ekrana çift dokununca ekran zoom yapmayacak; `dblclick` yakınlaştırması kaldırıldı ve dokunmatik piksel yerleştirme korundu.
+- [x] Başarılı her piksel yerleştirmede Pixmap tarzı kısa bir yerleştirme sesi çalıyor.
+- [x] Sayaç tekrar 60 saniyeye ulaştığında ayrı bir hazır sesi çalıyor.
+
+## Pixmap benzeri piksel süresi
+- [x] Haritanın orta üstünde yeşil cooldown göstergesi görünüyor.
+- [x] Sayaç 60 saniyeden başlıyor; her başarılı piksel için 4 saniye azalıyor.
+- [x] Yeni piksel atılmadıkça sayaç saniyede 1 artıyor ve 60 saniyede sabitleniyor.
+- [x] Sunucu piksel cooldown’unu doğruluyor; istemci yenileme veya birden fazla sekme ile süre aşımı yapılamıyor.
+
+## Canlı ortak harita
+- [x] Ortak pikseller backend’e kaydediliyor ve diğer ziyaretçilere güncelleniyor.
+- [x] Çevrimiçi oyuncu sayısı heartbeat ile hesaplanıyor; sahte sabit sayı kaldırıldı.
+- [x] Bağlantı durumu kullanıcıya gösteriliyor ve backend erişilemiyorsa kontrollü hata durumu gösteriliyor.
+
+## Profil ve kayıt
+- [x] Profil menüsünde kayıt ve giriş ekranı açılıyor.
+- [x] Kayıtta kullanıcı adı, şifre ve 5 seçenekli uyruk alanı bulunuyor: Türkiye, Almanya, Fransa, Birleşik Krallık, ABD.
+- [x] Şifreler yalnızca scrypt hash olarak saklanıyor; oturum tokenı ve HttpOnly cookie ile korunuyor.
+- [x] Giriş yapmamış kullanıcı ortak piksel ve canlı sohbet işlemlerinde yönlendiriliyor.
+
+## Canlı sohbet
+- [x] Kayıtlı/giriş yapmış kullanıcılar sohbete erişebiliyor.
+- [x] Mesaj gönderme, son mesajları alma ve 2,5 saniyelik polling ile canlı yenileme çalışıyor.
+- [x] Kullanıcı adı ve gönderim zamanı mesajlarda gösteriliyor; boş mesaj ve aşırı uzun mesaj reddediliyor.
+
+## Yayın ve doğrulama
+- [x] Manus server ve managed database etkinleştirildi; GitHub Pages frontend’i public API’ye bağlanıyor.
+- [x] `npm test`, `npm run build`, API health kontrolü ve statik asset kontrolleri başarılı.
+- [ ] Değişiklikler `origin/main` dalına gönderilecek ve canlı yayın doğrulanacak.
