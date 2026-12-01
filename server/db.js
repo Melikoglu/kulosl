@@ -105,6 +105,7 @@ export async function migrate() {
             username VARCHAR(20) NOT NULL,
             password_hash VARCHAR(255) NOT NULL,
             country VARCHAR(40) NOT NULL,
+            avatar_data MEDIUMTEXT NULL,
             energy_seconds DECIMAL(8,3) NOT NULL DEFAULT 60,
             energy_updated_at DATETIME(3) NOT NULL DEFAULT CURRENT_TIMESTAMP(3),
             created_at DATETIME(3) NOT NULL DEFAULT CURRENT_TIMESTAMP(3),
@@ -112,6 +113,11 @@ export async function migrate() {
             UNIQUE KEY users_username_unique (username)
           ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci
         `);
+        try {
+          await connection.query('ALTER TABLE users ADD COLUMN avatar_data MEDIUMTEXT NULL');
+        } catch (error) {
+          if (!['ER_DUP_FIELDNAME', 'ER_DUP_COLUMN'].includes(error.code)) throw error;
+        }
         await connection.query(`
           CREATE TABLE IF NOT EXISTS sessions (
             token_hash CHAR(64) NOT NULL,
@@ -154,6 +160,20 @@ export async function migrate() {
             PRIMARY KEY (user_id),
             KEY presence_seen_idx (last_seen),
             CONSTRAINT presence_user_fk FOREIGN KEY (user_id) REFERENCES users(id) ON DELETE CASCADE
+          ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci
+        `);
+        await connection.query(`
+          CREATE TABLE IF NOT EXISTS direct_messages (
+            id BIGINT UNSIGNED NOT NULL AUTO_INCREMENT,
+            sender_id BIGINT UNSIGNED NOT NULL,
+            recipient_id BIGINT UNSIGNED NOT NULL,
+            body VARCHAR(240) NOT NULL,
+            created_at DATETIME(3) NOT NULL DEFAULT CURRENT_TIMESTAMP(3),
+            PRIMARY KEY (id),
+            KEY direct_messages_pair_idx (sender_id, recipient_id, id),
+            KEY direct_messages_recipient_idx (recipient_id, id),
+            CONSTRAINT direct_messages_sender_fk FOREIGN KEY (sender_id) REFERENCES users(id) ON DELETE CASCADE,
+            CONSTRAINT direct_messages_recipient_fk FOREIGN KEY (recipient_id) REFERENCES users(id) ON DELETE CASCADE
           ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci
         `);
       } finally {

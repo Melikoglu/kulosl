@@ -2,6 +2,7 @@ import './styles.css';
 import { MAP_HEIGHT, MAP_WIDTH, MapCamera } from './camera.js';
 import {
   getChat,
+  getDirectMessages,
   getMe,
   getPixels,
   hasSession,
@@ -11,6 +12,8 @@ import {
   placeRemotePixel,
   registerAccount,
   sendChat,
+  sendDirectMessage,
+  updateProfile,
 } from './api.js';
 
 const viewport = document.querySelector('#mapViewport');
@@ -68,6 +71,15 @@ const chatComposer = document.querySelector('#chatComposer');
 const chatInput = document.querySelector('#chatInput');
 const chatStatus = document.querySelector('#chatStatus');
 const chatLoginHint = document.querySelector('#chatLoginHint');
+const chatTitle = document.querySelector('#chatTitle');
+const chatBack = document.querySelector('#chatBack');
+const chatInfo = document.querySelector('#chatInfo');
+const profileAvatarImage = document.querySelector('#profileAvatarImage');
+const profileAvatarFallback = document.querySelector('#profileAvatarFallback');
+const avatarUploadButton = document.querySelector('#avatarUploadButton');
+const avatarFileInput = document.querySelector('#avatarFileInput');
+const profilePixelCount = document.querySelector('#profilePixelCount');
+const profileLiveState = document.querySelector('#profileLiveState');
 
 const camera = new MapCamera(viewport.clientWidth, viewport.clientHeight);
 const pointers = new Map();
@@ -93,7 +105,10 @@ let currentUser = null;
 let authMode = 'register';
 let lastPixelSync = '';
 let lastChatId = 0;
+let directTarget = null;
+let lastDmId = 0;
 let latestPixelRequest = 0;
+let pixelSyncInFlight = false;
 let cooldownSeconds = MAX_ENERGY;
 let cooldownUpdatedAt = performance.now();
 let readySoundPlayed = true;
@@ -379,6 +394,11 @@ function renderProfile() {
   if (currentUser) {
     profileUserName.textContent = `@${currentUser.username}`;
     profileUserCountry.textContent = currentUser.country;
+    profilePixelCount.textContent = String(placedPixels.size);
+    profileLiveState.textContent = connectionStatus.classList.contains('is-online') ? 'Canlı' : 'Bağlanıyor';
+    profileAvatarImage.hidden = !currentUser.avatar;
+    profileAvatarFallback.hidden = Boolean(currentUser.avatar);
+    if (currentUser.avatar) profileAvatarImage.src = currentUser.avatar;
     showMessage(profileStatus, 'Hesabın canlı haritaya bağlı.');
   }
 }
@@ -394,12 +414,24 @@ function renderChatAccess() {
 }
 
 async function loadRemotePixels(initial = false) {
-  const payload = await getPixels(initial ? '' : lastPixelSync);
-  if (initial) clearPlacedPixels();
-  payload.pixels.forEach((pixel) => setPlacedPixel(pixel.x, pixel.y, pixel.color));
-  lastPixelSync = payload.latestUpdatedAt || lastPixelSync;
-  localStorage.setItem(PIXEL_STORAGE_KEY, JSON.stringify(Object.fromEntries(placedPixels)));
-  render();
+  if (!initial && pixelSyncInFlight) return;
+  pixelSyncInFlight = true;
+  try {
+    const payload = await getPixels(initial ? '' : lastPixelSync);
+    if (initial) clearPlacedPixels();
+    payload.pixels.forEach((pixel) => setPlacedPixel(pixel.x, pixel.y, pixel.color));
+    lastPixelSync = payload.latestUpdatedAt || lastPixelSync;
+    localStorage.setItem(PIXEL_STORAGE_KEY, JSON.stringify(Object.fromEntries(placedPixels)));
+    render();
+  } finally {
+    pixelSyncInFlight = false;
+  }
+}
+
+function avatarMarkup(avatar, username) {
+  return avatar
+    ? `<img class="chat-avatar" src="${avatar}" alt="" />`
+    : `<span class="chat-avatar chat-avatar-fallback">${String(username || '?').slice(0, 1).toUpperCase()}</span>`;
 }
 
 function appendChatMessages(messages) {
@@ -408,16 +440,40 @@ function appendChatMessages(messages) {
   messages.forEach((message) => {
     if (document.querySelector(`[data-chat-id="${message.id}"]`)) return;
     const item = document.createElement('article');
-    item.className = 'chat-message';
+    item.className = `chat-message${message.username === currentUser?.username ? ' is-self' : ''}`;
     item.dataset.chatId = message.id;
-    const meta = document.createElement('div');
-    meta.className = 'chat-message-meta';
-    meta.textContent = `@${message.username} · ${new Date(message.createdAt).toLocaleTimeString('tr-TR', { hour: '2-digit', minute: '2-digit' })}`;
+    const author = document.createElement('button');
+    author.type = 'button';
+    author.className = 'chat-author';
+    author.dataset.chatUser = message.username;
+    author.innerHTML = `${avatarMarkup(message.avatar, message.username)}<span class="chat-author-copy"><strong>@${message.username}</strong><small>${new Date(message.createdAt).toLocaleTimeString('tr-TR', { hour: '2-digit', minute: '2-digit' })}</small></span>`;
     const text = document.createElement('p');
     text.textContent = message.body;
-    item.append(meta, text);
+    item.append(author, text);
     fragment.append(item);
     lastChatId = Math.max(lastChatId, Number(message.id));
+  });
+  chatMessages.append(fragment);
+  while (chatMessages.children.length > 80) chatMessages.firstElementChild.remove();
+  chatMessages.scrollTop = chatMessages.scrollHeight;
+}
+
+function appendDirectMessages(messages) {
+  if (!messages.length) return;
+  const fragment = document.createDocumentFragment();
+  messages.forEach((message) => {
+    if (document.querySelector(`[data-dm-id="${message.id}"]`)) return;
+    const item = document.createElement('article');
+    item.className = `chat-message dm-message${message.username === currentUser?.username ? ' is-self' : ''}`;
+    item.dataset.dmId = message.id;
+    const author = document.createElement('div');
+    author.className = 'chat-author';
+    author.innerHTML = `${avatarMarkup(message.avatar, message.username)}<span class="chat-author-copy"><strong>@${message.username}</strong><small>${new Date(message.createdAt).toLocaleTimeString('tr-TR', { hour: '2-digit', minute: '2-digit' })}</small></span>`;
+    const text = document.createElement('p');
+    text.textContent = message.body;
+    item.append(author, text);
+    fragment.append(item);
+    lastDmId = Math.max(lastDmId, Number(message.id));
   });
   chatMessages.append(fragment);
   while (chatMessages.children.length > 80) chatMessages.firstElementChild.remove();
@@ -427,6 +483,12 @@ function appendChatMessages(messages) {
 async function syncChat() {
   if (!currentUser) return;
   try {
+    if (directTarget) {
+      const payload = await getDirectMessages(directTarget.username, lastDmId);
+      appendDirectMessages(payload.messages || []);
+      setConnection(true);
+      return;
+    }
     const payload = await getChat(lastChatId);
     appendChatMessages(payload.messages || []);
     setOnlineCount(payload.onlineCount);
@@ -438,6 +500,28 @@ async function syncChat() {
       scheduleLiveRetry();
     }
   }
+}
+
+function showChannelChat() {
+  directTarget = null;
+  lastDmId = 0;
+  chatMessages.innerHTML = '';
+  chatTitle.textContent = 'Sohbet - Kanal: tr';
+  chatBack.hidden = true;
+  chatInput.placeholder = 'Mesaj yaz…';
+  void syncChat();
+}
+
+function openDirectMessage(username) {
+  if (!currentUser || username === currentUser.username) return;
+  directTarget = { username };
+  lastDmId = 0;
+  lastChatId = 0;
+  chatMessages.innerHTML = '';
+  chatTitle.textContent = `DM · @${username}`;
+  chatBack.hidden = false;
+  chatInput.placeholder = `@${username} kişisine yaz…`;
+  void syncChat();
 }
 
 async function refreshPresence() {
@@ -522,14 +606,42 @@ logoutButton.addEventListener('click', async () => {
   announcement.textContent = 'Çıkış yapıldı.';
 });
 
+avatarUploadButton.addEventListener('click', () => avatarFileInput.click());
+avatarFileInput.addEventListener('change', () => {
+  const file = avatarFileInput.files?.[0];
+  if (!file) return;
+  if (!file.type.startsWith('image/') || file.size > 260 * 1024) {
+    showMessage(profileStatus, 'Profil resmi 260 KB altında bir görsel olmalı.', true);
+    avatarFileInput.value = '';
+    return;
+  }
+  const reader = new FileReader();
+  reader.addEventListener('load', async () => {
+    try {
+      const response = await updateProfile(String(reader.result));
+      currentUser = response.user;
+      renderProfile();
+      showMessage(profileStatus, 'Profil resmin güncellendi.');
+    } catch (error) {
+      showMessage(profileStatus, error.message || 'Profil resmi güncellenemedi.', true);
+    } finally {
+      avatarFileInput.value = '';
+    }
+  });
+  reader.readAsDataURL(file);
+});
+
 chatComposer.addEventListener('submit', async (event) => {
   event.preventDefault();
   const message = chatInput.value.trim();
   if (!message) return;
   chatInput.disabled = true;
   try {
-    const payload = await sendChat(message);
-    appendChatMessages([payload.message]);
+    const payload = directTarget
+      ? await sendDirectMessage(directTarget.username, message)
+      : await sendChat(message);
+    if (directTarget) appendDirectMessages([payload.message]);
+    else appendChatMessages([payload.message]);
     chatInput.value = '';
     chatStatus.textContent = '';
   } catch (error) {
@@ -538,6 +650,15 @@ chatComposer.addEventListener('submit', async (event) => {
     chatInput.disabled = false;
     chatInput.focus();
   }
+});
+
+chatBack.addEventListener('click', showChannelChat);
+chatInfo.addEventListener('click', () => {
+  chatStatus.textContent = directTarget ? `Birebir mesaj · @${directTarget.username}` : 'Kanal: tr · Kullanıcı adına dokunarak DM başlat.';
+});
+chatMessages.addEventListener('click', (event) => {
+  const author = event.target.closest('[data-chat-user]');
+  if (author) openDirectMessage(author.dataset.chatUser);
 });
 
 viewport.addEventListener('wheel', (event) => {
@@ -745,7 +866,7 @@ setInterval(() => {
     setConnection(false);
     scheduleLiveRetry();
   });
-}, 8_000);
+}, 1_000);
 source.addEventListener('load', render);
 resizeCanvas();
 render();

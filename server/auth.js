@@ -78,7 +78,7 @@ export async function getUser(request, { bearerOnly = false } = {}) {
   const token = tokenFromRequest(request, bearerOnly);
   if (!token) return null;
   const [rows] = await database().execute(
-    `SELECT u.id, u.username, u.country, u.energy_seconds, u.energy_updated_at, u.created_at
+    `SELECT u.id, u.username, u.country, u.avatar_data, u.energy_seconds, u.energy_updated_at, u.created_at
      FROM sessions s JOIN users u ON u.id = s.user_id
      WHERE s.token_hash = ? AND s.expires_at > UTC_TIMESTAMP(3)
      LIMIT 1`,
@@ -98,6 +98,7 @@ export function publicUser(user, energy = undefined) {
     id: Number(user.id),
     username: user.username,
     country: user.country,
+    avatar: user.avatar_data || null,
     createdAt: new Date(user.created_at).toISOString(),
     ...(energy === undefined ? {} : { energy: Number(energy) }),
   };

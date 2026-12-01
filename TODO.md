@@ -38,6 +38,14 @@ Not: Ortak pikseller managed backend ve MySQL üzerinden tutulur; canlı sohbet 
 - [x] Kayıtlı/giriş yapmış kullanıcılar sohbete erişebiliyor.
 - [x] Mesaj gönderme, son mesajları alma ve 2,5 saniyelik polling ile canlı yenileme çalışıyor.
 - [x] Kullanıcı adı ve gönderim zamanı mesajlarda gösteriliyor; boş mesaj ve aşırı uzun mesaj reddediliyor.
+- [x] Kanal sohbeti referans görseldeki yoğun mobil düzene taşındı; avatar, kullanıcı adı ve saat aynı satırda gösteriliyor.
+- [x] Kullanıcı avatarı profil ekranından yüklenebiliyor ve kanal/DM mesajlarında gösteriliyor.
+- [x] Mesajdaki başka oyuncunun adına dokununca birebir DM ekranı açılıyor; DM kayıtları managed MySQL üzerinde tutuluyor.
+
+## Canlı tepki ve profil görünümü
+- [x] Kendi pikseli ağ yanıtını beklemeden anında ekranda ve sesle gösteriliyor; başarısız sunucu kaydında geri alınıyor.
+- [x] Ortak piksel polling aralığı yaklaşık 1 saniyeye indirildi; üst üste istekler engelleniyor.
+- [x] Profil paneli referans görseldeki merkezli avatar, istatistik ve durum düzenine taşındı.
 
 ## Yayın ve doğrulama
 - [x] Manus server ve managed database etkinleştirildi; GitHub Pages frontend’i public API’ye bağlanıyor.

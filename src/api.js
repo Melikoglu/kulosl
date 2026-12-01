@@ -102,6 +102,10 @@ export async function getMe() {
   return request('/me');
 }
 
+export async function updateProfile(avatar) {
+  return request('/profile', { method: 'POST', body: JSON.stringify({ avatar }) });
+}
+
 export async function heartbeat() {
   return request('/presence', { method: 'POST' });
 }
@@ -120,4 +124,12 @@ export async function getChat(after = 0) {
 
 export async function sendChat(message) {
   return request('/chat', { method: 'POST', body: JSON.stringify({ message }) });
+}
+
+export async function getDirectMessages(username, after = 0) {
+  return request(`/dm?username=${encodeURIComponent(username)}&after=${encodeURIComponent(after)}`);
+}
+
+export async function sendDirectMessage(username, message) {
+  return request('/dm', { method: 'POST', body: JSON.stringify({ username, message }) });
 }

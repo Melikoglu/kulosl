@@ -54,10 +54,10 @@
       <section class="palette-panel" id="palettePanel" aria-label="Renk paleti" hidden><div class="color-options" id="colorOptions" role="group" aria-label="Renk seç"></div></section>
 
       <section class="chat-panel" id="chatPanel" aria-labelledby="chatTitle" hidden>
-        <header class="panel-header"><h1 id="chatTitle">Canlı sohbet</h1><button id="chatClose" type="button" class="close-button" aria-label="Sohbeti kapat"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="m6 6 12 12M6 18 18 6" /></svg></button></header>
+        <header class="chat-header"><button id="chatBack" type="button" class="chat-back" aria-label="Kanala dön" hidden>‹</button><h1 id="chatTitle">Sohbet - Kanal: tr</h1><div class="chat-header-actions"><button id="chatInfo" type="button" aria-label="Sohbet bilgisi">☷</button><button id="chatClose" type="button" class="close-button" aria-label="Sohbeti kapat"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="m6 6 12 12M6 18 18 6" /></svg></button></div></header>
         <div class="chat-gate" id="chatGate"><p>Sohbete katıl</p><span>Kayıtlı oyuncular canlı sohbete erişebilir.</span><button type="button" class="panel-action" id="chatLoginHint">Profilde giriş yap</button></div>
         <div class="chat-messages" id="chatMessages" hidden></div>
-        <form class="chat-composer" id="chatComposer" hidden><input id="chatInput" maxlength="240" autocomplete="off" placeholder="Mesaj yaz…" aria-label="Mesaj" /><button type="submit" aria-label="Mesaj gönder">Gönder</button></form>
+        <form class="chat-composer" id="chatComposer" hidden><input id="chatInput" maxlength="240" autocomplete="off" placeholder="Mesaj yaz…" aria-label="Mesaj" /><button type="submit" aria-label="Mesaj gönder">➤</button></form>
         <p class="panel-status" id="chatStatus" aria-live="polite"></p>
       </section>
 
@@ -75,8 +75,9 @@
             <button class="text-action" id="authModeToggle" type="button">Zaten hesabım var</button>
           </div>
           <div id="profileLoggedIn" hidden>
-            <div class="profile-identity"><span class="profile-avatar" aria-hidden="true">●</span><div><strong id="profileUserName">@oyuncu</strong><small id="profileUserCountry">Türkiye</small></div></div>
-            <p class="profile-live-note">Canlı haritaya bağlısın.</p>
+            <div class="profile-hero"><button id="avatarUploadButton" class="profile-avatar profile-avatar-button" type="button" aria-label="Profil resmi seç"><img id="profileAvatarImage" alt="Profil resmi" hidden /><span id="profileAvatarFallback">●</span><span class="avatar-edit-mark">+</span></button><h2>Profil</h2><strong id="profileUserName">@oyuncu</strong><small id="profileUserCountry">Türkiye</small><input id="avatarFileInput" type="file" accept="image/png,image/jpeg,image/webp,image/gif" hidden /></div>
+            <div class="profile-stats"><div><span>Ortak Pikseller</span><strong id="profilePixelCount">0</strong></div><div><span>Durum</span><strong id="profileLiveState">Canlı</strong></div></div>
+            <p class="profile-live-note">Profil resmine dokunarak değiştirebilirsin.</p>
             <button class="panel-action" id="logoutButton" type="button">Çıkış yap</button>
           </div>
           <p class="panel-status" id="profileStatus" aria-live="polite">Hesap özellikleri için giriş yap.</p>

@@ -197,6 +197,20 @@ async function handleApi(request, response, url) {
     return;
   }
 
+  if (request.method === 'POST' && url.pathname === '/api/profile') {
+    const user = await requireUser(request, response);
+    if (!user) return;
+    const body = await readJson(request, 450_000);
+    const avatar = String(body.avatar || '').trim();
+    if (avatar && (avatar.length > 360_000 || !/^data:image\/(?:png|jpeg|webp|gif);base64,[a-z0-9+/=]+$/i.test(avatar))) {
+      return sendError(response, 400, 'Profil resmi PNG, JPG, WEBP veya GIF olmalı ve 260 KB altında kalmalı.', 'invalid_avatar');
+    }
+    await database().execute('UPDATE users SET avatar_data = ? WHERE id = ?', [avatar || null, user.id]);
+    user.avatar_data = avatar || null;
+    sendJson(response, 200, { user: publicUser(user, energyForUser(user)) });
+    return;
+  }
+
   if (request.method === 'GET' && url.pathname === '/api/me') {
     const user = await getUser(request);
     const count = await onlineCount();
@@ -272,18 +286,48 @@ async function handleApi(request, response, url) {
     const after = Number(url.searchParams.get('after') || 0);
     const [rows] = after > 0
       ? await database().execute(
-        `SELECT c.id, c.body, c.created_at AS createdAt, u.username
+        `SELECT c.id, c.body, c.created_at AS createdAt, u.username, u.country, u.avatar_data AS avatar
          FROM chat_messages c JOIN users u ON u.id = c.user_id
          WHERE c.id > ? ORDER BY c.id ASC LIMIT 80`,
         [Number.isSafeInteger(after) ? after : 0],
       )
       : await database().query(
-        `SELECT c.id, c.body, c.created_at AS createdAt, u.username
+        `SELECT c.id, c.body, c.created_at AS createdAt, u.username, u.country, u.avatar_data AS avatar
          FROM chat_messages c JOIN users u ON u.id = c.user_id
          ORDER BY c.id DESC LIMIT 80`,
       );
     if (after === 0) rows.reverse();
-    sendJson(response, 200, { messages: rows.map((message) => ({ id: Number(message.id), body: message.body, username: message.username, createdAt: serializeDate(message.createdAt) })), onlineCount: await onlineCount() });
+    sendJson(response, 200, { messages: rows.map((message) => ({ id: Number(message.id), body: message.body, username: message.username, country: message.country, avatar: message.avatar || null, createdAt: serializeDate(message.createdAt) })), onlineCount: await onlineCount() });
+    return;
+  }
+
+  if (request.method === 'GET' && url.pathname === '/api/dm') {
+    const user = await requireUser(request, response);
+    if (!user) return;
+    const username = validateUsername(url.searchParams.get('username'));
+    if (!username || username === user.username) return sendError(response, 400, 'Geçerli bir oyuncu seçmelisin.', 'invalid_recipient');
+    const [targetRows] = await database().execute('SELECT id, username, country, avatar_data FROM users WHERE username = ? LIMIT 1', [username]);
+    if (!targetRows[0]) return sendError(response, 404, 'Bu oyuncu bulunamadı.', 'recipient_not_found');
+    const target = targetRows[0];
+    const after = Number(url.searchParams.get('after') || 0);
+    const params = after > 0
+      ? [user.id, target.id, target.id, user.id, Number.isSafeInteger(after) ? after : 0]
+      : [user.id, target.id, target.id, user.id];
+    const sql = after > 0
+      ? `SELECT m.id, m.body, m.created_at AS createdAt, u.username, u.avatar_data AS avatar
+         FROM direct_messages m JOIN users u ON u.id = m.sender_id
+         WHERE ((m.sender_id = ? AND m.recipient_id = ?) OR (m.sender_id = ? AND m.recipient_id = ?)) AND m.id > ?
+         ORDER BY m.id ASC LIMIT 80`
+      : `SELECT m.id, m.body, m.created_at AS createdAt, u.username, u.avatar_data AS avatar
+         FROM direct_messages m JOIN users u ON u.id = m.sender_id
+         WHERE (m.sender_id = ? AND m.recipient_id = ?) OR (m.sender_id = ? AND m.recipient_id = ?)
+         ORDER BY m.id DESC LIMIT 80`;
+    const [rows] = await database().execute(sql, params);
+    if (after === 0) rows.reverse();
+    sendJson(response, 200, {
+      target: { id: Number(target.id), username: target.username, country: target.country, avatar: target.avatar_data || null },
+      messages: rows.map((message) => ({ id: Number(message.id), body: message.body, username: message.username, avatar: message.avatar || null, createdAt: serializeDate(message.createdAt) })),
+    });
     return;
   }
 
@@ -297,6 +341,23 @@ async function handleApi(request, response, url) {
     if (recent[0] && Date.now() - new Date(recent[0].created_at).getTime() < 900) return sendError(response, 429, 'Çok hızlı mesaj gönderiyorsun.', 'message_rate_limited');
     const [result] = await database().execute('INSERT INTO chat_messages (user_id, body) VALUES (?, ?)', [user.id, message]);
     sendJson(response, 201, { message: { id: Number(result.insertId), body: message, username: user.username, createdAt: new Date().toISOString() } });
+    return;
+  }
+
+  if (request.method === 'POST' && url.pathname === '/api/dm') {
+    const user = await requireUser(request, response);
+    if (!user) return;
+    const body = await readJson(request);
+    const username = validateUsername(body.username);
+    const message = String(body.message || '').trim();
+    if (!username || username === user.username) return sendError(response, 400, 'Geçerli bir oyuncu seçmelisin.', 'invalid_recipient');
+    if (!message || message.length > 240) return sendError(response, 400, 'Mesaj 1–240 karakter arasında olmalı.', 'invalid_message');
+    const [targetRows] = await database().execute('SELECT id FROM users WHERE username = ? LIMIT 1', [username]);
+    if (!targetRows[0]) return sendError(response, 404, 'Bu oyuncu bulunamadı.', 'recipient_not_found');
+    const [recent] = await database().execute('SELECT created_at FROM direct_messages WHERE sender_id = ? ORDER BY id DESC LIMIT 1', [user.id]);
+    if (recent[0] && Date.now() - new Date(recent[0].created_at).getTime() < 700) return sendError(response, 429, 'Çok hızlı mesaj gönderiyorsun.', 'message_rate_limited');
+    const [result] = await database().execute('INSERT INTO direct_messages (sender_id, recipient_id, body) VALUES (?, ?, ?)', [user.id, targetRows[0].id, message]);
+    sendJson(response, 201, { message: { id: Number(result.insertId), body: message, username: user.username, avatar: user.avatar_data || null, createdAt: new Date().toISOString() } });
     return;
   }
 
