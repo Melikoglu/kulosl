@@ -65,9 +65,7 @@ const announcement = document.querySelector('#colorAnnouncement');
 const onlineCount = document.querySelector('#onlineCount');
 const connectionStatus = document.querySelector('#connectionStatus');
 const cooldownBar = document.querySelector('#cooldownBar');
-const cooldownFill = document.querySelector('#cooldownFill');
 const cooldownValue = document.querySelector('#cooldownValue');
-const cooldownLabel = document.querySelector('#cooldownLabel');
 const profileLoggedOut = document.querySelector('#profileLoggedOut');
 const profileLoggedIn = document.querySelector('#profileLoggedIn');
 const profileUserName = document.querySelector('#profileUserName');
@@ -119,7 +117,7 @@ const CHAT_SCROLL_KEY = 'mapcanvas:chat-scroll:v1';
 const SETTINGS_STORAGE_KEY = 'mapcanvas:settings:v1';
 const MAX_DPR = 1.5;
 const PIXEL_BUCKET_SIZE = 64;
-const MAX_ENERGY = 120;
+const MAX_ENERGY = 60;
 let gesture = null;
 let animation = 0;
 let drawFrame = 0;
@@ -150,6 +148,7 @@ let pencilLongPress = false;
 let lastPaintKey = '';
 let paintQueue = [];
 let paintInFlight = false;
+let reservedPixelCost = 0;
 let pixelStorageTimer = 0;
 let templateImage = null;
 let templateSampler = null;
@@ -304,7 +303,7 @@ try {
 function draw() {
   drawFrame = 0;
   context.setTransform(pixelRatio, 0, 0, pixelRatio, 0, 0);
-  context.fillStyle = '#cde4fa';
+  context.fillStyle = '#2799ce';
   context.fillRect(0, 0, camera.width, camera.height);
 
   const sourceX = Math.max(0, Math.floor(-camera.x / camera.scale) - 2);
@@ -499,10 +498,8 @@ function setCooldown(value) {
 function updateCooldownUI() {
   const value = currentCooldown();
   cooldownValue.textContent = `${Math.ceil(value)}s`;
-  cooldownFill.style.width = `${(value / MAX_ENERGY) * 100}%`;
   cooldownBar.classList.toggle('is-ready', value >= MAX_ENERGY - 0.01);
   cooldownBar.setAttribute('aria-label', `Piksel süresi ${Math.ceil(value)} saniye`);
-  cooldownLabel.textContent = value >= MAX_ENERGY - 0.01 ? 'Hazır' : 'Piksel süresi';
   renderStats();
 }
 
@@ -511,7 +508,7 @@ setInterval(() => {
   if (value >= MAX_ENERGY - 0.01 && !readySoundPlayed) {
     readySoundPlayed = true;
     playReadySound();
-    announcement.textContent = 'Piksel süren 120 saniyeye ulaştı.';
+    announcement.textContent = 'Piksel süren 60 saniyeye ulaştı.';
   }
   updateCooldownUI();
 }, 250);
@@ -950,8 +947,7 @@ function enqueuePaintPoint(point) {
   const cellY = Math.floor(world.y / CELL_SIZE);
   const key = `${cellX}:${cellY}`;
   if (key === lastPaintKey || paintQueue.some((item) => item.key === key)) return;
-  const pendingPixels = paintQueue.length + (paintInFlight ? 1 : 0);
-  if (currentCooldown() < (pendingPixels + 1) * 4) {
+  if (currentCooldown() < 4) {
     announcement.textContent = 'Piksel süren dolana kadar bekle.';
     return;
   }
@@ -960,6 +956,8 @@ function enqueuePaintPoint(point) {
   if (!color) return;
   if (placedPixels.get(key) === color) return;
   const previousColor = placedPixels.get(key);
+  reservedPixelCost += 4;
+  setCooldown(currentCooldown() - 4);
   setPlacedPixel(cellX, cellY, color);
   schedulePixelStorageSave();
   playPixelSound();
@@ -969,6 +967,7 @@ function enqueuePaintPoint(point) {
 }
 
 function discardPaintQueue() {
+  reservedPixelCost = Math.max(0, reservedPixelCost - paintQueue.length * 4);
   for (const item of paintQueue) {
     if (placedPixels.get(item.key) !== item.color) continue;
     if (item.previousColor) {
@@ -987,18 +986,13 @@ function discardPaintQueue() {
 
 async function processPaintQueue() {
   if (paintInFlight || !paintQueue.length) return;
-  if (currentCooldown() < 4) return;
   paintInFlight = true;
   const item = paintQueue.shift();
   try {
     await placePixel(item.point, item.color, item);
   } finally {
     paintInFlight = false;
-    if (paintQueue.length && currentCooldown() >= 4) void processPaintQueue();
-    else if (paintQueue.length) {
-      discardPaintQueue();
-      announcement.textContent = 'Piksel süren dolana kadar bekle.';
-    }
+    if (paintQueue.length) void processPaintQueue();
   }
 }
 
@@ -1029,16 +1023,19 @@ async function placePixel(point, colorOverride = pixelColor, optimisticState = n
   try {
     const response = await placeRemotePixel(cellX, cellY, color);
     lastPixelSync = response.pixel.updatedAt;
-    if (requestId === latestPixelRequest) setCooldown(response.energy);
+    reservedPixelCost = Math.max(0, reservedPixelCost - 4);
+    setCooldown(Math.max(0, Number(response.energy) - reservedPixelCost));
     announcement.textContent = `Piksel yerleştirildi. Koordinat ${cellX}, ${cellY}.`;
   } catch (error) {
-    if (requestId === latestPixelRequest && typeof error.energy === 'number') setCooldown(error.energy);
+    reservedPixelCost = Math.max(0, reservedPixelCost - 4);
+    if (typeof error.energy === 'number') setCooldown(Math.max(0, error.energy - reservedPixelCost));
     if (placedPixels.get(key) === color) {
       if (previousColor) setPlacedPixel(cellX, cellY, previousColor);
       else removePlacedPixel(cellX, cellY);
       schedulePixelStorageSave();
       render();
     }
+    if (paintQueue.length) discardPaintQueue();
     if (error.code === 'auth_required') await handleLoggedOut();
     announcement.textContent = error.message || 'Piksel yerleştirilemedi.';
   }

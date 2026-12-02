@@ -20,7 +20,7 @@ import {
 const PORT = Number(process.env.PORT || 3000);
 const MAP_WIDTH = 6400;
 const MAP_HEIGHT = 5473;
-const MAX_ENERGY = 120;
+const MAX_ENERGY = 60;
 const PIXEL_COST = 4;
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const rootDir = path.resolve(__dirname, '..');

@@ -1,6 +1,6 @@
 export const MAP_WIDTH = 6400;
 export const MAP_HEIGHT = 5473;
-export const FIT_SCALE_FACTOR = 0.8;
+export const FIT_SCALE_FACTOR = 0.62;
 
 /** All positions are screen pixels; scale is screen pixels per source-image pixel. */
 export class MapCamera {
